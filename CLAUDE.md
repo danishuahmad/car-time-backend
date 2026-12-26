@@ -4,7 +4,17 @@ models sold in Germany, old and new.
 
 ## Undecided: ask, do not assume
 - Data source for car models (maybe a third-party API)
-- Database, HTTP framework, folder layout
+- Database
+
+## Decided
+- Module path: `github.com/danishuahmad/car-time-backend`, Go 1.27.5
+- HTTP: the standard library's `net/http`, no framework
+- Folder layout: `cmd/api/main.go`, all other packages under `internal/`
+- Configuration: `PORT` holds the port number. The default is 8080, and an
+  invalid value is a startup error.
+- Health check: `GET /healthz` returns `200` with `{"status":"ok"}`
+- Logs are JSON. On SIGINT or SIGTERM, running requests get up to 10 seconds
+  to finish.
 
 ## Commands (once go.mod exists)
 - Build: `go build ./...`
