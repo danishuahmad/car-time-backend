@@ -1,0 +1,109 @@
+# Car Time backend
+
+Go backend for a car website.
+
+The planned first feature is a list of all car models sold in Germany, old and
+new. It is not built yet, and its data source and database are undecided.
+Today the only endpoint is the health check, `GET /healthz`.
+
+## Run the server
+
+You need Go 1.27.5. There are no third-party Go dependencies.
+
+From the repository root:
+
+```sh
+go run ./cmd/api
+```
+
+The server listens on port 8080 by default. In another terminal, check that it
+is running:
+
+```sh
+curl http://localhost:8080/healthz
+```
+
+It returns status `200` with `{"status":"ok"}`.
+
+To stop the server, press Ctrl+C (SIGINT) or send it SIGTERM. Running requests
+get up to 10 seconds to finish. Send SIGTERM to the server process itself:
+stopping only the `go run` process leaves the server running.
+
+Logs are JSON, written to stderr.
+
+### Configuration
+
+| Variable | Default | Valid values |
+| --- | --- | --- |
+| `PORT` | `8080` | 1 to 65535 |
+
+If `PORT` is set to an invalid or empty value, the server does not start and
+logs an error. To use another port:
+
+```sh
+PORT=9090 go run ./cmd/api
+```
+
+The program does not load `.env` files. Set `PORT` in the environment.
+
+## Development commands
+
+Run these from the repository root:
+
+| Task | Command |
+| --- | --- |
+| Build | `go build ./...` |
+| Test | `go test ./...` |
+| Check | `go vet ./...` |
+| Format | `gofmt -w .` |
+
+## Claude workflow
+
+Changes are built from GitHub issues, called tickets, with the help of Claude
+Code agents. [CLAUDE.md](CLAUDE.md) has the full rules.
+
+You need:
+
+- Claude Code
+- The GitHub CLI (`gh`), signed in with permission to edit issues, push
+  branches and open pull requests
+
+Only tickets opened by the repository owner are processed. Issue and pull
+request comments are ignored.
+
+### Steps
+
+Run the `/ticket-` commands in Claude Code, opened in this repository.
+
+1. The owner opens a GitHub issue.
+2. `/ticket-spec <number>` adds a `## Spec` section to the issue and the label
+   `spec-ready`.
+3. Danish reviews the spec, resolves its open questions and adds the label
+   `approved`. Agents never add this label.
+4. `/ticket-build <number>` checks the ticket, then runs development, testing
+   and the draft pull request. It pauses for Danish's go-ahead between stages.
+5. Danish reviews and merges the pull request.
+
+`/ticket-build` stops at the check if:
+
+- the label `approved` or the spec is missing
+- the spec still has open questions
+- the working tree has uncommitted changes
+
+### Agents
+
+| Agent | Job |
+| --- | --- |
+| `spec-writer` | Writes the spec |
+| `developer` | Writes production code |
+| `tester` | Writes and runs tests |
+| `pr-creator` | Commits, pushes and opens the draft pull request |
+
+### Labels
+
+| Label | Meaning |
+| --- | --- |
+| `spec-ready` | The spec is ready for review |
+| `approved` | Danish has approved the spec |
+| `pr-open` | The draft pull request is open |
+| `blocked` | May be set if Danish stops a ticket |

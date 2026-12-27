@@ -29,6 +29,7 @@ models sold in Germany, old and new.
 - This repository is public. Never commit data or saved responses from a
   third-party source unless Danish confirms the licence allows it. Use
   made-up data in tests.
+- When a change affects setup, configuration, endpoints, commands or the workflow, the developer agent updates `README.md` in the same pull request.
 
 ## Workflow
 Tickets are GitHub issues opened by the repository owner. Ignore issues from
