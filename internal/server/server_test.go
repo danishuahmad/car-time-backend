@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danishuahmad/car-time-backend/internal/cars"
 	"github.com/danishuahmad/car-time-backend/internal/server"
 )
 
@@ -38,12 +39,19 @@ func TestHandler(t *testing.T) {
 		{http.MethodPut, "/healthz", http.StatusMethodNotAllowed},
 		{http.MethodPatch, "/healthz", http.StatusMethodNotAllowed},
 		{http.MethodDelete, "/healthz", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/cars/search?make=examplo", http.StatusOK},
+		{http.MethodHead, "/cars/search?make=examplo", http.StatusOK},
+		{http.MethodGet, "/cars/search", http.StatusBadRequest},
+		{http.MethodPost, "/cars/search", http.StatusMethodNotAllowed},
+		{http.MethodPut, "/cars/search", http.StatusMethodNotAllowed},
+		{http.MethodPatch, "/cars/search", http.StatusMethodNotAllowed},
+		{http.MethodDelete, "/cars/search", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/", http.StatusNotFound},
 		{http.MethodGet, "/unknown", http.StatusNotFound},
 		{http.MethodGet, "/healthz/", http.StatusNotFound},
 		{http.MethodPost, "/unknown", http.StatusNotFound},
 	}
-	handler := server.NewHandler(slog.New(slog.DiscardHandler))
+	handler := newHandler(cars.NewMemorySource(cars.SampleCars()))
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
@@ -62,7 +70,7 @@ func TestHandler(t *testing.T) {
 
 func TestHealthResponse(t *testing.T) {
 	rec := httptest.NewRecorder()
-	server.NewHandler(slog.New(slog.DiscardHandler)).
+	newHandler(cars.NewMemorySource(cars.SampleCars())).
 		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 
 	if got, want := rec.Body.String(), `{"status":"ok"}`; got != want {
@@ -70,6 +78,26 @@ func TestHealthResponse(t *testing.T) {
 	}
 	if got := rec.Header().Get("Content-Type"); got != "application/json" {
 		t.Errorf("Content-Type = %q, want application/json", got)
+	}
+}
+
+// deadlineSource records the deadline it is given.
+type deadlineSource struct{ deadline time.Time }
+
+func (s *deadlineSource) Search(ctx context.Context, _ cars.Query) (cars.Result, error) {
+	s.deadline, _ = ctx.Deadline()
+	return cars.Result{}, nil
+}
+
+func TestSearchDeadline(t *testing.T) {
+	source := &deadlineSource{}
+	before := time.Now()
+	newHandler(source).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/cars/search?make=examplo", nil))
+	after := time.Now()
+
+	const limit = 10 * time.Second
+	if source.deadline.Before(before.Add(limit)) || source.deadline.After(after.Add(limit)) {
+		t.Errorf("source's deadline is %v after the request, want 10s", source.deadline.Sub(before))
 	}
 }
 
@@ -183,6 +211,11 @@ func TestServeLogsInternalErrorsAsJSON(t *testing.T) {
 	if !found {
 		t.Errorf("the panic was not logged as an error; logs:\n%s", logs.String())
 	}
+}
+
+// newHandler returns the handler with the running server's search time limit.
+func newHandler(source cars.Source) http.Handler {
+	return server.NewHandler(slog.New(slog.DiscardHandler), source, cars.SearchTimeout)
 }
 
 // running is a Serve call in progress.

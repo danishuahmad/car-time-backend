@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/danishuahmad/car-time-backend/internal/cars"
 	"github.com/danishuahmad/car-time-backend/internal/config"
 	"github.com/danishuahmad/car-time-backend/internal/server"
 )
@@ -36,5 +37,7 @@ func run(logger *slog.Logger) error {
 		return fmt.Errorf("open port %d: %w", cfg.Port, err)
 	}
 
-	return server.Serve(ctx, ln, server.NewHandler(logger), logger, server.ShutdownTimeout)
+	source := cars.NewMemorySource(cars.SampleCars())
+	handler := server.NewHandler(logger, source, cars.SearchTimeout)
+	return server.Serve(ctx, ln, handler, logger, server.ShutdownTimeout)
 }
