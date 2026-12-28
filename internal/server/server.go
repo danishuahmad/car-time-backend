@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/danishuahmad/car-time-backend/internal/cars"
 )
 
 // ShutdownTimeout is how long running requests get to finish on shutdown.
@@ -18,8 +20,9 @@ const ShutdownTimeout = 10 * time.Second
 // readHeaderTimeout stops slow clients from holding connections open.
 const readHeaderTimeout = 5 * time.Second
 
-// NewHandler returns the handler for all routes.
-func NewHandler(logger *slog.Logger) http.Handler {
+// NewHandler returns the handler for all routes. Each car search gives source
+// up to searchTimeout to answer.
+func NewHandler(logger *slog.Logger, source cars.Source, searchTimeout time.Duration) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -27,6 +30,7 @@ func NewHandler(logger *slog.Logger) http.Handler {
 			logger.ErrorContext(r.Context(), "write health response", "error", err)
 		}
 	})
+	mux.Handle("GET /cars/search", cars.NewSearchHandler(logger, source, searchTimeout))
 	return mux
 }
 

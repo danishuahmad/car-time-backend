@@ -42,6 +42,36 @@ func TestProgramServesOnPort(t *testing.T) {
 	p.checkLogs(t)
 }
 
+func TestProgramSearchesSampleCars(t *testing.T) {
+	t.Parallel()
+	port := freePort(t)
+	p := start(t, "PORT="+strconv.Itoa(port))
+	p.waitHealthy(t, port)
+
+	client := http.Client{Timeout: waitLimit, Transport: &http.Transport{DisableKeepAlives: true}}
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/cars/search?make=examplo&model=samplon", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	const want = `{"cars":[{"make":"Examplo","model":"Samplon"},{"make":"Examplo","model":"Samplon Plus"}],` +
+		`"credit":"Made-up sample data, not real cars. No third-party licence applies."}`
+	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != want {
+		t.Errorf("response = %d %s, want 200 %s", resp.StatusCode, body, want)
+	}
+	if got := resp.Header.Get("Content-Type"); got != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", got)
+	}
+
+	p.signal(t, syscall.SIGTERM)
+	p.wantExit(t, 0, waitLimit)
+	p.checkLogs(t)
+}
+
 func TestProgramDefaultPort(t *testing.T) {
 	for _, addr := range []string{":8080", "127.0.0.1:8080"} {
 		ln, err := net.Listen("tcp", addr)

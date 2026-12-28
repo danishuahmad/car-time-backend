@@ -4,7 +4,8 @@ Go backend for a car website.
 
 The planned first feature is a list of all car models sold in Germany, old and
 new. It is not built yet, and its data source and database are undecided.
-Today the only endpoint is the health check, `GET /healthz`.
+Today the server has a health check, `GET /healthz`, and a car search,
+`GET /cars/search`, which returns made-up sample cars only.
 
 ## Run the server
 
@@ -45,6 +46,57 @@ PORT=9090 go run ./cmd/api
 ```
 
 The program does not load `.env` files. Set `PORT` in the environment.
+
+## Search for cars
+
+`GET /cars/search` finds cars by make, model or both:
+
+```sh
+curl 'http://localhost:8080/cars/search?make=examplo&model=samplon'
+```
+
+| Parameter | Matches |
+| --- | --- |
+| `make` | The whole make |
+| `model` | The start of the model name |
+
+- At least one parameter is required. If both are given, both must match.
+- Each value must be 2 to 50 characters long, not counting surrounding
+  whitespace, and may be given only once.
+- Upper and lower case are ignored. Characters such as `%` and `*` have no
+  special meaning, but must be URL-encoded where needed.
+- Unknown parameters are ignored.
+
+A successful search returns status `200`:
+
+```json
+{
+  "cars": [
+    {"make": "Examplo", "model": "Samplon"},
+    {"make": "Examplo", "model": "Samplon Plus"}
+  ],
+  "credit": "Made-up sample data, not real cars. No third-party licence applies."
+}
+```
+
+Results are sorted by make, then model. Only the first 50 are returned, and
+the response does not say if there are more. If nothing matches, `cars` is
+`[]`.
+
+The cars are made-up sample data, held in memory. No third-party licence
+applies to them.
+
+Errors look like this:
+
+```json
+{"error": {"code": "invalid_request", "message": "give make, model or both"}}
+```
+
+| Status | `code` | Meaning |
+| --- | --- | --- |
+| `400` | `invalid_request` | A parameter is missing or invalid |
+| `502` | `source_error` | The car source failed |
+| `504` | `source_timeout` | The car source took longer than 10 seconds |
 
 ## Development commands
 
