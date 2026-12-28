@@ -8,6 +8,7 @@ Today the server has:
 
 - a health check, `GET /healthz`
 - a car search, `GET /cars/search`, which returns made-up sample cars only
+- a data handler service for other Go code, which stores the cars in a file
 - a page to read about the API and try it, `GET /docs`
 - the API described as an OpenAPI file, `GET /openapi.json`
 
@@ -41,15 +42,54 @@ Logs are JSON, written to stderr.
 | Variable | Default | Valid values |
 | --- | --- | --- |
 | `PORT` | `8080` | 1 to 65535 |
+| `CARS_FILE` | `cars.json` in the directory the server is started from | Path of the [cars file](#cars-file) |
 
-If `PORT` is set to an invalid or empty value, the server does not start and
-logs an error. To use another port:
+If a variable is set to an invalid or empty value, the server does not start:
+it logs an error and exits with code 1. To use another port and file:
 
 ```sh
-PORT=9090 go run ./cmd/api
+PORT=9090 CARS_FILE=/path/to/cars.json go run ./cmd/api
 ```
 
-The program does not load `.env` files. Set `PORT` in the environment.
+The program does not load `.env` files. Set the variables in the environment.
+
+### Cars file
+
+The cars and the data credit are stored in one JSON file, so changes survive a
+restart:
+
+```json
+{
+  "credit": "Made-up sample data, not real cars. No third-party licence applies.",
+  "cars": [
+    {"make": "Examplo", "model": "Samplon"}
+  ]
+}
+```
+
+If the file does not exist, the server creates it on the first start with nine
+made-up cars, from
+[internal/carstore/starting_cars.json](internal/carstore/starting_cars.json).
+It never replaces an existing file with this starting data. To start again with
+it, stop the server and delete the file. Git ignores `cars.json` in the
+repository root.
+
+The server does not start, logs an error with the path and exits with code 1
+if the file:
+
+- cannot be read
+- does not exist and cannot be created, for example because its directory is
+  missing or not writable. The server does not create directories.
+- is not valid JSON in the layout above, or has unknown fields
+- has a car without make or model, or the same car twice
+- has no credit
+
+An empty list of cars is valid.
+
+Only one running server may use the file. Do not edit it while the server runs:
+the next change would overwrite your edits. The server needs write access to
+the directory, because each change writes a temporary file there and then
+renames it.
 
 ## Search for cars
 
@@ -87,8 +127,8 @@ Results are sorted by make, then model. Only the first 50 are returned, and
 the response does not say if there are more. If nothing matches, `cars` is
 `[]`.
 
-The cars are made-up sample data, held in memory. No third-party licence
-applies to them.
+The cars come from the [data handler service](#data-handler-service). The
+starting cars are made-up sample data. No third-party licence applies to them.
 
 Errors look like this:
 
@@ -101,6 +141,29 @@ Errors look like this:
 | `400` | `invalid_request` | A parameter is missing or invalid |
 | `502` | `source_error` | The car source failed |
 | `504` | `source_timeout` | The car source took longer than 10 seconds |
+
+## Data handler service
+
+The package `internal/carstore` is the one place that gets, adds, updates and
+deletes cars. The car search uses it too. Other Go code calls its four
+functions. There are no HTTP endpoints to add, update or delete cars.
+
+| Function | What it does |
+| --- | --- |
+| `Get` | Returns all cars that match a make, a model or both, or all cars if neither is given, plus the credit |
+| `Add` | Stores a new car |
+| `Update` | Changes the make and model of a car |
+| `Delete` | Removes a car |
+
+- `Get` matches and sorts like the search, but has no limit of 50.
+- The other functions find a car by its exact make and model, so `Samplon` and
+  `samplon` are different cars. Whitespace around names is removed.
+- A change is saved before the function returns. If it fails, nothing changes.
+- Callers can check for `ErrNotFound`, `ErrAlreadyExists`, `ErrInvalidName` and
+  `ErrStorage` with `errors.Is`.
+
+Callers do not see how the cars are stored. A later move to a database changes
+only this package.
 
 ## API documentation
 

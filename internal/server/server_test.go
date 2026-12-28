@@ -11,11 +11,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/danishuahmad/car-time-backend/internal/cars"
+	"github.com/danishuahmad/car-time-backend/internal/carstore"
 	"github.com/danishuahmad/car-time-backend/internal/server"
 )
 
@@ -52,7 +54,7 @@ func TestHandler(t *testing.T) {
 		{http.MethodGet, "/healthz/", http.StatusNotFound},
 		{http.MethodPost, "/unknown", http.StatusNotFound},
 	}
-	handler := newHandler(cars.NewMemorySource(cars.SampleCars()))
+	handler := newHandler(newSource(t))
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
@@ -71,7 +73,7 @@ func TestHandler(t *testing.T) {
 
 func TestHealthResponse(t *testing.T) {
 	rec := httptest.NewRecorder()
-	newHandler(cars.NewMemorySource(cars.SampleCars())).
+	newHandler(newSource(t)).
 		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 
 	if got, want := rec.Body.String(), `{"status":"ok"}`; got != want {
@@ -83,7 +85,7 @@ func TestHealthResponse(t *testing.T) {
 }
 
 func TestDocsRoutes(t *testing.T) {
-	handler := newHandler(cars.NewMemorySource(cars.SampleCars()))
+	handler := newHandler(newSource(t))
 	serve := func(method, path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
@@ -280,6 +282,16 @@ func TestServeLogsInternalErrorsAsJSON(t *testing.T) {
 // newHandler returns the handler with the running server's search time limit.
 func newHandler(source cars.Source) http.Handler {
 	return server.NewHandler(slog.New(slog.DiscardHandler), source, cars.SearchTimeout)
+}
+
+// newSource returns a source with the made-up starting cars.
+func newSource(t *testing.T) cars.Source {
+	t.Helper()
+	store, err := carstore.Open(filepath.Join(t.TempDir(), "cars.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cars.NewSource(store)
 }
 
 // running is a Serve call in progress.

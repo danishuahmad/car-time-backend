@@ -11,7 +11,9 @@ models sold in Germany, old and new.
 - HTTP: the standard library's `net/http`, no framework
 - Folder layout: `cmd/api/main.go`, all other packages under `internal/`
 - Configuration: `PORT` holds the port number. The default is 8080, and an
-  invalid value is a startup error.
+  invalid value is a startup error. `CARS_FILE` holds the path of the cars
+  file, its default is `cars.json` in the directory the server is started
+  from, and an empty value is a startup error.
 - Health check: `GET /healthz` returns `200` with `{"status":"ok"}`
 - Logs are JSON. On SIGINT or SIGTERM, running requests get up to 10 seconds
   to finish.

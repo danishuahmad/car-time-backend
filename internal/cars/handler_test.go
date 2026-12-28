@@ -39,9 +39,7 @@ func TestSearchMatching(t *testing.T) {
 	stroke := cars.Car{Make: "Ⱥlphamobil", Model: "Ⱥrix Long"}
 	special := cars.Car{Make: `L%_*'";mobil`, Model: `M%_*'";odel`}
 	plain := cars.Car{Make: "Lxxxxxxmobil", Model: "Mxxxxxxodel"}
-	source := cars.NewMemorySource([]cars.Car{
-		samplon, samplonPlus, bigSamplon, otherMake, umlaut, stroke, special, plain,
-	})
+	source := cars.NewSource(newStore(t, samplon, samplonPlus, bigSamplon, otherMake, umlaut, stroke, special, plain))
 
 	tests := []struct {
 		name        string
