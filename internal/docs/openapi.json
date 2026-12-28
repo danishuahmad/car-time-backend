@@ -1,0 +1,196 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Car Time API",
+    "description": "Backend for a car website. The car search returns made-up sample cars only.\n\nEvery endpoint also answers `HEAD` like `GET` but without a body, unknown paths return a plain-text `404`, and other methods return a plain-text `405` with an `Allow` header.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "summary": "Check that the server is running",
+        "description": "Takes no parameters.",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "The server is running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": ["ok"]
+                    }
+                  }
+                },
+                "example": {"status": "ok"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cars/search": {
+      "get": {
+        "summary": "Search for cars by make, model or both",
+        "description": "At least one of `make` and `model` is required. If both are given, both must match. For example, make `Müstermobil` and model `Ärm` find the car `Ärmelix`. Unknown parameters are ignored.\n\nThe search also returns `400` for a query string that cannot be decoded or text that is not valid UTF-8.",
+        "operationId": "searchCars",
+        "parameters": [
+          {
+            "name": "make",
+            "in": "query",
+            "description": "Matches the whole make, for example `Examplo`. Required if `model` is not given. 2 to 50 characters after surrounding whitespace is removed. Case is ignored, and characters such as `%` and `*` have no special meaning. Give it at most once.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Matches the start of the model name, for example `Samplon`. Required if `make` is not given. 2 to 50 characters after surrounding whitespace is removed. Case is ignored, and characters such as `%` and `*` have no special meaning. Give it at most once.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cars that match, sorted by make, then model. Only the first 50 are returned, and the response does not say if there are more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["cars", "credit"],
+                  "properties": {
+                    "cars": {
+                      "type": "array",
+                      "description": "Empty if no car matches, never `null`.",
+                      "maxItems": 50,
+                      "items": {
+                        "type": "object",
+                        "required": ["make", "model"],
+                        "properties": {
+                          "make": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "credit": {
+                      "type": "string",
+                      "description": "Where the data comes from and which licence applies."
+                    }
+                  }
+                },
+                "example": {
+                  "cars": [
+                    {"make": "Examplo", "model": "Samplon"},
+                    {"make": "Examplo", "model": "Samplon Plus"}
+                  ],
+                  "credit": "Made-up sample data, not real cars. No third-party licence applies."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is missing or invalid. The message says what is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": ["code", "message"],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["invalid_request"]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "error": {"code": "invalid_request", "message": "give make, model or both"}
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The car source failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": ["code", "message"],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["source_error"]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "error": {"code": "source_error", "message": "the car source failed"}
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The car source took longer than 10 seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["error"],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": ["code", "message"],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": ["source_timeout"]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "error": {"code": "source_timeout", "message": "the car source took too long to answer"}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

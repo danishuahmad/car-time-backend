@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/danishuahmad/car-time-backend/internal/cars"
+	"github.com/danishuahmad/car-time-backend/internal/docs"
 )
 
 // ShutdownTimeout is how long running requests get to finish on shutdown.
@@ -31,6 +32,13 @@ func NewHandler(logger *slog.Logger, source cars.Source, searchTimeout time.Dura
 		}
 	})
 	mux.Handle("GET /cars/search", cars.NewSearchHandler(logger, source, searchTimeout))
+	mux.Handle("GET /openapi.json", docs.NewOpenAPIHandler(logger))
+	mux.Handle("GET /docs", docs.NewPageHandler(logger))
+	// {$} limits the redirect to /docs/ itself, so unknown paths below it
+	// return 404.
+	mux.Handle("GET /docs/{$}", http.RedirectHandler("/docs", http.StatusTemporaryRedirect))
+	mux.Handle("GET /docs/swagger-ui.css", docs.NewStylesheetHandler(logger))
+	mux.Handle("GET /docs/swagger-ui-bundle.js", docs.NewScriptHandler(logger))
 	return mux
 }
 
