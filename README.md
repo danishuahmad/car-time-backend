@@ -4,8 +4,12 @@ Go backend for a car website.
 
 The planned first feature is a list of all car models sold in Germany, old and
 new. It is not built yet, and its data source and database are undecided.
-Today the server has a health check, `GET /healthz`, and a car search,
-`GET /cars/search`, which returns made-up sample cars only.
+Today the server has:
+
+- a health check, `GET /healthz`
+- a car search, `GET /cars/search`, which returns made-up sample cars only
+- a page to read about the API and try it, `GET /docs`
+- the API described as an OpenAPI file, `GET /openapi.json`
 
 ## Run the server
 
@@ -97,6 +101,30 @@ Errors look like this:
 | `400` | `invalid_request` | A parameter is missing or invalid |
 | `502` | `source_error` | The car source failed |
 | `504` | `source_timeout` | The car source took longer than 10 seconds |
+
+## API documentation
+
+With the server running, open <http://localhost:8080/docs> in a browser. The
+page describes each endpoint. To send a real request, open an endpoint, choose
+"Try it out", fill in the parameters and choose "Execute". The page then shows
+the real response.
+
+The page is always on, needs no login and loads nothing from other servers.
+
+`GET /openapi.json` returns the OpenAPI (Swagger) file that the page shows:
+
+```sh
+curl http://localhost:8080/openapi.json
+```
+
+The file is [internal/docs/openapi.json](internal/docs/openapi.json). It is
+written by hand and built into the program. When you add or change an
+endpoint, update it in the same pull request. Restart the server to see the
+change.
+
+The page uses Swagger UI, from the npm package `swagger-ui-dist` 5.36.0,
+licensed under Apache-2.0. Its unmodified files and licence texts are in
+[internal/docs/swagger-ui/](internal/docs/swagger-ui/).
 
 ## Development commands
 

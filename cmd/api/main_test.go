@@ -72,6 +72,50 @@ func TestProgramSearchesSampleCars(t *testing.T) {
 	p.checkLogs(t)
 }
 
+// TestProgramServesDocsOutsideRepository runs the program in another folder,
+// where it can only serve files that are built in.
+func TestProgramServesDocsOutsideRepository(t *testing.T) {
+	const files = "../../internal/docs/"
+	want := map[string][]byte{}
+	for path, file := range map[string]string{
+		"/openapi.json":              "openapi.json",
+		"/docs":                      "page.html",
+		"/docs/swagger-ui.css":       "swagger-ui/swagger-ui.css",
+		"/docs/swagger-ui-bundle.js": "swagger-ui/swagger-ui-bundle.js",
+	} {
+		content, err := os.ReadFile(files + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[path] = content
+	}
+
+	t.Chdir(t.TempDir())
+	port := freePort(t)
+	p := start(t, "PORT="+strconv.Itoa(port))
+	p.waitHealthy(t, port)
+	client := http.Client{Timeout: waitLimit, Transport: &http.Transport{DisableKeepAlives: true}}
+	for path, content := range want {
+		resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d%s", port, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		if resp.StatusCode != http.StatusOK || !bytes.Equal(body, content) {
+			t.Errorf("GET %s = %d with %d bytes, want 200 with the %d bytes of the stored file",
+				path, resp.StatusCode, len(body), len(content))
+		}
+	}
+
+	p.signal(t, syscall.SIGTERM)
+	p.wantExit(t, 0, waitLimit)
+	p.checkLogs(t)
+}
+
 func TestProgramDefaultPort(t *testing.T) {
 	for _, addr := range []string{":8080", "127.0.0.1:8080"} {
 		ln, err := net.Listen("tcp", addr)

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -78,6 +79,69 @@ func TestHealthResponse(t *testing.T) {
 	}
 	if got := rec.Header().Get("Content-Type"); got != "application/json" {
 		t.Errorf("Content-Type = %q, want application/json", got)
+	}
+}
+
+func TestDocsRoutes(t *testing.T) {
+	handler := newHandler(cars.NewMemorySource(cars.SampleCars()))
+	serve := func(method, path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+		return rec
+	}
+
+	const files = "../docs/"
+	for _, tt := range []struct {
+		path        string
+		status      int
+		contentType string
+		location    string
+		file        string // the body, unless empty
+	}{
+		{"/openapi.json", http.StatusOK, "application/json", "", "openapi.json"},
+		{"/docs", http.StatusOK, "text/html; charset=utf-8", "", "page.html"},
+		{"/docs/", http.StatusTemporaryRedirect, "text/html; charset=utf-8", "/docs", ""},
+		{"/docs/swagger-ui.css", http.StatusOK, "text/css; charset=utf-8", "", "swagger-ui/swagger-ui.css"},
+		{"/docs/swagger-ui-bundle.js", http.StatusOK, "text/javascript; charset=utf-8", "", "swagger-ui/swagger-ui-bundle.js"},
+	} {
+		t.Run(tt.path, func(t *testing.T) {
+			for _, method := range []string{http.MethodGet, http.MethodHead} {
+				rec := serve(method, tt.path)
+				if rec.Code != tt.status {
+					t.Errorf("%s: status = %d, want %d", method, rec.Code, tt.status)
+				}
+				if got := rec.Header().Get("Content-Type"); got != tt.contentType {
+					t.Errorf("%s: Content-Type = %q, want %q", method, got, tt.contentType)
+				}
+				if got := rec.Header().Get("Location"); got != tt.location {
+					t.Errorf("%s: Location = %q, want %q", method, got, tt.location)
+				}
+			}
+			if tt.file != "" {
+				want, err := os.ReadFile(files + tt.file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := serve(http.MethodGet, tt.path).Body.Bytes(); !bytes.Equal(got, want) {
+					t.Errorf("body has %d bytes and differs from %s with %d bytes", len(got), tt.file, len(want))
+				}
+			}
+			for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+				rec := serve(method, tt.path)
+				if got := rec.Header().Get("Allow"); rec.Code != http.StatusMethodNotAllowed || got != "GET, HEAD" {
+					t.Errorf("%s: status = %d, Allow = %q; want 405, %q", method, rec.Code, got, "GET, HEAD")
+				}
+			}
+		})
+	}
+
+	for _, path := range []string{
+		"/docs/unknown", "/docs/LICENSE", "/docs/page.html", "/docs/openapi.json", "/docs/swagger-ui/",
+		"/docs/swagger-ui/swagger-ui.css", "/docs/swagger-ui.css/", "/openapi.json/",
+	} {
+		if rec := serve(http.MethodGet, path); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, rec.Code)
+		}
 	}
 }
 
