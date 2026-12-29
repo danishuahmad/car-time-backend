@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/danishuahmad/car-time-backend/internal/cars"
+	"github.com/danishuahmad/car-time-backend/internal/carstore"
 	"github.com/danishuahmad/car-time-backend/internal/docs"
 	"github.com/danishuahmad/car-time-backend/internal/server"
 )
@@ -112,10 +113,20 @@ type sourceFunc func(context.Context) (cars.Result, error)
 
 func (f sourceFunc) Search(ctx context.Context, _ cars.Query) (cars.Result, error) { return f(ctx) }
 
+// newStore returns a car store with the made-up starting cars.
+func newStore(t *testing.T) *carstore.Service {
+	t.Helper()
+	store, err := carstore.Open(filepath.Join(t.TempDir(), "cars.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
 // realExchanges returns real responses for every documented status.
 func realExchanges(t *testing.T) []exchange {
 	t.Helper()
-	sample := cars.NewMemorySource(cars.SampleCars())
+	sample := cars.NewSource(newStore(t))
 	failing := sourceFunc(func(context.Context) (cars.Result, error) {
 		return cars.Result{}, errors.New("made-up failure")
 	})
@@ -373,8 +384,12 @@ func TestFileExamples(t *testing.T) {
 	if err := json.Unmarshal(data, &example); err != nil {
 		t.Fatal(err)
 	}
+	starting, err := newStore(t).Get(context.Background(), carstore.Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, car := range example.Cars {
-		if !slices.Contains(cars.SampleCars(), car) {
+		if !slices.Contains(starting.Cars, carstore.Car(car)) {
 			t.Errorf("example car %v is not a made-up sample car", car)
 		}
 	}
@@ -499,7 +514,7 @@ func TestOnlyOneOpenAPIFile(t *testing.T) {
 
 func TestPageLoadsOnlyFromItsServer(t *testing.T) {
 	page := string(readFile(t, "page.html"))
-	handler := server.NewHandler(slog.New(slog.DiscardHandler), cars.NewMemorySource(nil), waitLimit)
+	handler := server.NewHandler(slog.New(slog.DiscardHandler), cars.NewSource(newStore(t)), waitLimit)
 
 	var links []string
 	for _, match := range regexp.MustCompile(`(?i)\b(?:src|href)\s*=\s*["']?([^"'\s>]*)`).FindAllStringSubmatch(page, -1) {

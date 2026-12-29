@@ -2,3 +2,5 @@
 .env.*
 .DS_Store
 .claude/settings.local.json
+/cars.json
+/cars.json.tmp-*

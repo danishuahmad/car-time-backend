@@ -8,8 +8,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -157,6 +160,99 @@ func TestProgramPortInUse(t *testing.T) {
 	p.wantLoggedError(t, port, "address already in use")
 }
 
+// TestProgramDefaultCarsFile runs the program outside the repository, where
+// only the built-in starting data can fill the file.
+func TestProgramDefaultCarsFile(t *testing.T) {
+	t.Parallel()
+	dir, port := t.TempDir(), freePort(t)
+	p := startIn(t, dir, "PORT="+strconv.Itoa(port)) // CARS_FILE unset
+	p.waitHealthy(t, port)
+	wantSearch(t, port, "Müstermobil", "ärm", `{"cars":[{"make":"Müstermobil","model":"Ärmelix"}],`+
+		`"credit":"Made-up sample data, not real cars. No third-party licence applies."}`)
+	p.signal(t, syscall.SIGTERM)
+	p.wantExit(t, 0, waitLimit)
+	p.checkLogs(t)
+	wantFiles(t, dir, "cars.json")
+}
+
+func TestProgramUsesCarsFile(t *testing.T) {
+	t.Parallel()
+	const content = `{"credit":"Another made-up credit","cars":[{"make":"Novumo","model":"Zweito"}]}`
+	path := writeCarsFile(t, content)
+	workDir, port := t.TempDir(), freePort(t)
+	p := startIn(t, workDir, "PORT="+strconv.Itoa(port), "CARS_FILE="+path)
+	p.waitHealthy(t, port)
+	wantSearch(t, port, "novumo", "", `{"cars":[{"make":"Novumo","model":"Zweito"}],"credit":"Another made-up credit"}`)
+	wantSearch(t, port, "examplo", "", `{"cars":[],"credit":"Another made-up credit"}`)
+	p.signal(t, syscall.SIGTERM)
+	p.wantExit(t, 0, waitLimit)
+	p.checkLogs(t)
+	wantContent(t, path, content)
+	wantFiles(t, workDir)
+}
+
+func TestProgramEmptyCarsFileSetting(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	p := startIn(t, dir, "PORT="+strconv.Itoa(freePort(t)), "CARS_FILE=")
+	p.wantExit(t, 1, waitLimit)
+	p.wantLoggedError(t, "CARS_FILE")
+	wantFiles(t, dir)
+}
+
+func TestProgramBrokenCarsFile(t *testing.T) {
+	t.Parallel()
+	const car = `{"make":"Examplo","model":"Samplon"}`
+	for name, content := range map[string]string{
+		"malformed JSON":    `{"credit":"Another made-up credit","cars":[`,
+		"empty file":        "",
+		"car without make":  `{"credit":"Another made-up credit","cars":[{"model":"Samplon"}]}`,
+		"car without model": `{"credit":"Another made-up credit","cars":[{"make":"Examplo"}]}`,
+		"same car twice":    `{"credit":"Another made-up credit","cars":[` + car + `,` + car + `]}`,
+		"missing credit":    `{"cars":[` + car + `]}`,
+		"empty credit":      `{"credit":"","cars":[` + car + `]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := writeCarsFile(t, content)
+			p := start(t, "PORT="+strconv.Itoa(freePort(t)), "CARS_FILE="+path)
+			p.wantExit(t, 1, waitLimit)
+			p.wantLoggedError(t, path)
+			wantContent(t, path, content)
+			wantFiles(t, filepath.Dir(path), "cars.json")
+		})
+	}
+}
+
+func TestProgramCannotUseCarsFile(t *testing.T) {
+	t.Parallel()
+	check := func(t *testing.T, path string) {
+		t.Helper()
+		p := start(t, "PORT="+strconv.Itoa(freePort(t)), "CARS_FILE="+path)
+		p.wantExit(t, 1, waitLimit)
+		p.wantLoggedError(t, path)
+	}
+	t.Run("missing directory", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		check(t, filepath.Join(dir, "missing", "cars.json"))
+		wantFiles(t, dir)
+	})
+	t.Run("directory not writable", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		setMode(t, dir, 0o500)
+		check(t, filepath.Join(dir, "cars.json"))
+		wantFiles(t, dir)
+	})
+	t.Run("unreadable file", func(t *testing.T) {
+		t.Parallel()
+		path := writeCarsFile(t, `{"credit":"Another made-up credit","cars":[]}`)
+		setMode(t, path, 0)
+		check(t, path)
+	})
+}
+
 func TestProgramFinishesRequestOnSignal(t *testing.T) {
 	t.Parallel()
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT} {
@@ -207,6 +303,76 @@ func TestProgramCutsOffRequestAfterTenSeconds(t *testing.T) {
 	}
 }
 
+// wantSearch checks the whole response to a search. An empty model is not sent.
+func wantSearch(t *testing.T, port int, make, model, want string) {
+	t.Helper()
+	values := url.Values{"make": {make}}
+	if model != "" {
+		values.Set("model", model)
+	}
+	client := http.Client{Timeout: waitLimit, Transport: &http.Transport{DisableKeepAlives: true}}
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/cars/search?%s", port, values.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != want {
+		t.Errorf("response = %d %s, want 200 %s", resp.StatusCode, body, want)
+	}
+}
+
+func writeCarsFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "cars.json")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func wantContent(t *testing.T, path, want string) {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want {
+		t.Errorf("file = %q, want it unchanged: %q", got, want)
+	}
+}
+
+// wantFiles checks that dir has exactly these files.
+func wantFiles(t *testing.T, dir string, want ...string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, entry := range entries {
+		got = append(got, entry.Name())
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("files = %q, want %q", got, want)
+	}
+}
+
+// setMode changes the permissions of path until the test ends.
+func setMode(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	if os.Getuid() == 0 {
+		t.Skip("root ignores file permissions")
+	}
+	t.Cleanup(func() { os.Chmod(path, 0o700) })
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // process is the program running as a child process.
 type process struct {
 	cmd  *exec.Cmd
@@ -214,12 +380,22 @@ type process struct {
 	done chan struct{}
 }
 
-// start runs the program with PORT unset, unless env sets it.
+// start runs the program with PORT unset and CARS_FILE in a new temporary
+// directory, unless env sets them.
 func start(t *testing.T, env ...string) *process {
 	t.Helper()
+	carsFile := "CARS_FILE=" + filepath.Join(t.TempDir(), "cars.json")
+	return startIn(t, "", append([]string{carsFile}, env...)...)
+}
+
+// startIn runs the program in dir, or in the current directory if dir is
+// empty. PORT and CARS_FILE are unset, unless env sets them.
+func startIn(t *testing.T, dir string, env ...string) *process {
+	t.Helper()
 	p := &process{cmd: exec.Command(os.Args[0]), logs: &syncBuffer{}, done: make(chan struct{})}
+	p.cmd.Dir = dir
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "PORT=") {
+		if !strings.HasPrefix(kv, "PORT=") && !strings.HasPrefix(kv, "CARS_FILE=") {
 			p.cmd.Env = append(p.cmd.Env, kv)
 		}
 	}

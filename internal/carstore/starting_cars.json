@@ -1,0 +1,14 @@
+{
+  "credit": "Made-up sample data, not real cars. No third-party licence applies.",
+  "cars": [
+    {"make": "Examplo", "model": "Prototypo"},
+    {"make": "Examplo", "model": "Samplon"},
+    {"make": "Examplo", "model": "Samplon Plus"},
+    {"make": "Müstermobil", "model": "Ärmelix"},
+    {"make": "Müstermobil", "model": "Probando"},
+    {"make": "Müstermobil", "model": "Samplette"},
+    {"make": "Placeholdra", "model": "Dolorix"},
+    {"make": "Placeholdra", "model": "Ipsumo"},
+    {"make": "Placeholdra", "model": "Lorema"}
+  ]
+}

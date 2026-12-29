@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/danishuahmad/car-time-backend/internal/cars"
+	"github.com/danishuahmad/car-time-backend/internal/carstore"
 	"github.com/danishuahmad/car-time-backend/internal/config"
 	"github.com/danishuahmad/car-time-backend/internal/server"
 )
@@ -32,12 +33,16 @@ func run(logger *slog.Logger) error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
+	store, err := carstore.Open(cfg.CarsFile)
+	if err != nil {
+		return fmt.Errorf("open car store: %w", err)
+	}
+
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.Port))
 	if err != nil {
 		return fmt.Errorf("open port %d: %w", cfg.Port, err)
 	}
 
-	source := cars.NewMemorySource(cars.SampleCars())
-	handler := server.NewHandler(logger, source, cars.SearchTimeout)
+	handler := server.NewHandler(logger, cars.NewSource(store), cars.SearchTimeout)
 	return server.Serve(ctx, ln, handler, logger, server.ShutdownTimeout)
 }
