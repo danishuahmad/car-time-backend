@@ -282,45 +282,74 @@ the reason or, if that does not work, an exclusion for that file and rule in
 Changes are built from GitHub issues, called tickets, with the help of Claude
 Code agents. [CLAUDE.md](CLAUDE.md) has the full rules.
 
+Only tickets opened by the repository owner are processed. Comments are ignored,
+except the owner's own comments on a ticket, which are read when the spec is
+written.
+
+### Steps
+
+Danish controls the workflow with labels. Two labels start work on GitHub, in
+[ticket-workflow.yml](.github/workflows/ticket-workflow.yml), and only when the
+repository owner adds them to their own ticket.
+
+1. Open a GitHub issue and add the label `needs-spec`.
+2. Claude adds the sections `## Questions` and `## Spec` to the issue. The spec
+   contains a checklist.
+   - If something is unclear, the issue gets the label `needs-answers`. Answer in
+     one or more comments, then add `needs-spec` again.
+   - Without open questions, the issue gets the label `spec-ready`.
+3. Review the spec, tick the checklist items to build and add the label
+   `approved`. Only ticked items are built. Agents never tick items or add this
+   label.
+4. Claude develops, tests, runs the code check and opens a draft pull request,
+   without pauses. It fixes problems at most 3 times.
+   - The issue gets the label `pr-open`.
+   - If something is missing from the approval, the issue goes back to
+     `spec-ready` or `needs-answers`, with a comment.
+   - If the build cannot finish, the issue gets the label `blocked`, with a
+     comment. The work so far is saved on the branch `ticket-<number>`.
+5. Review and merge the pull request.
+
+To change a spec, continue a blocked ticket or change an open pull request,
+comment on the issue and add `needs-spec` again. This clears the ticks and the
+approval. After the next approval, the build continues on the same branch.
+
+To trace a change: a fact in a `CLAUDE.md` file ends with its ticket number, the
+ticket holds the questions, answers and spec, and the pull request lists each
+checklist item with its tests. Older facts may have no number.
+
+### One-time setup on GitHub
+
+- Add the repository secret `CLAUDE_CODE_OAUTH_TOKEN`. `claude setup-token`
+  creates the token, which is valid for one year.
+- Turn on **Settings > Actions > General > Allow GitHub Actions to create and
+  approve pull requests**.
+- Create the labels listed below.
+
+Run logs are public, like the repository.
+
+### On a computer
+
+`/ticket-spec <number>` and `/ticket-build <number>` do the same work in Claude
+Code, opened in this repository. Tickets that change files in `.claude/` or
+`.github/workflows/` must be built this way, because the run on GitHub is not
+allowed to change them. To keep the label `approved` from starting a build on
+GitHub, first turn the workflow off with
+`gh workflow disable ticket-workflow.yml`, and later on again with `enable`.
+
 You need:
 
 - Claude Code
 - The GitHub CLI (`gh`), signed in with permission to edit issues, push
   branches and open pull requests
-- [golangci-lint](#install-golangci-lint) 2.16.0
-
-Only tickets opened by the repository owner are processed. Issue and pull
-request comments are ignored.
-
-### Steps
-
-Run the `/ticket-` commands in Claude Code, opened in this repository.
-
-1. The owner opens a GitHub issue.
-2. `/ticket-spec <number>` adds a `## Spec` section to the issue and the label
-   `spec-ready`.
-3. Danish reviews the spec, resolves its open questions and adds the label
-   `approved`. Agents never add this label.
-4. `/ticket-build <number>` checks the ticket, then runs development, testing,
-   the code check and the draft pull request. It pauses for Danish's go-ahead
-   between stages. Problems from the code check block the draft pull request
-   until they are fixed or Danish approves an exception. If code changes after
-   the code check, the tests and the code check run again.
-5. Danish reviews and merges the pull request.
-
-`/ticket-build` stops at the check if:
-
-- the label `approved` or the spec is missing
-- the spec still has open questions
-- the working tree has uncommitted changes
-- golangci-lint is missing or has another version. It then shows the install
-  steps.
+- [golangci-lint](#install-golangci-lint) 2.16.0. The workflow file names the
+  same version, so change both together.
 
 ### Agents
 
 | Agent | Job |
 | --- | --- |
-| `spec-writer` | Writes the spec |
+| `spec-writer` | Writes the questions and the spec with its checklist |
 | `developer` | Writes production code |
 | `tester` | Writes and runs tests |
 | `code-checker` | Runs the code check and reports problems, changes nothing |
@@ -330,7 +359,9 @@ Run the `/ticket-` commands in Claude Code, opened in this repository.
 
 | Label | Meaning |
 | --- | --- |
-| `spec-ready` | The spec is ready for review |
-| `approved` | Danish has approved the spec |
+| `needs-spec` | Set by Danish: write or update the spec |
+| `needs-answers` | Danish needs to answer questions in the ticket |
+| `spec-ready` | The spec has no open questions and is ready for review |
+| `approved` | Set by Danish: build the ticked checklist items |
 | `pr-open` | The draft pull request is open |
-| `blocked` | May be set if Danish stops a ticket |
+| `blocked` | A run could not finish. A comment says why |

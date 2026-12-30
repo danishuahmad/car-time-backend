@@ -1,0 +1,128 @@
+name: Ticket workflow
+
+# Danish starts each step with a label on their own ticket:
+#   needs-spec: write or update the questions and the spec
+#   approved:   build the ticked checklist items and open a draft pull request
+# Labels set by this workflow do not start another run.
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  ISSUE: ${{ github.event.issue.number }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  spec:
+    name: Write spec
+    if: >-
+      github.event.label.name == 'needs-spec' &&
+      github.event.issue.state == 'open' &&
+      github.event.issue.user.login == github.repository_owner &&
+      github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: ticket-${{ github.event.issue.number }}
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: anthropics/claude-code-action@v1
+        env:
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: "/ticket-spec ${{ github.event.issue.number }}"
+          claude_args: |
+            --permission-mode acceptEdits
+            --allowedTools "Bash"
+            --append-system-prompt "This run is on GitHub Actions. Nobody can answer questions during the run."
+
+      - name: Tell Danish what is next
+        run: |
+          labels=$(gh issue view "$ISSUE" --json labels --jq '.labels[].name')
+          has() { grep -qx "$1" <<< "$labels"; }
+          if has needs-spec; then
+            echo "The label needs-spec is still set, so the spec was not finished."
+            exit 1
+          elif has needs-answers; then
+            text="There are open questions in the description. Answer them in a comment, then add the label \`needs-spec\` again."
+          elif has spec-ready; then
+            text="The spec is ready. Tick the checklist items to build, then add the label \`approved\`. For changes, comment and add \`needs-spec\` again."
+          else
+            echo "The ticket has no label that says what is next."
+            exit 1
+          fi
+          gh issue comment "$ISSUE" --body "$text"
+
+      - name: Report a failed run
+        if: failure() || cancelled()
+        run: |
+          gh issue edit "$ISSUE" --remove-label needs-spec --add-label blocked
+          gh issue comment "$ISSUE" --body "The spec run failed. Details: $RUN_URL. To try again, add the label \`needs-spec\`."
+
+  build:
+    name: Build and open draft pull request
+    if: >-
+      github.event.label.name == 'approved' &&
+      github.event.issue.state == 'open' &&
+      github.event.issue.user.login == github.repository_owner &&
+      github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency:
+      group: ticket-${{ github.event.issue.number }}
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # Keep this version the same as in README.md.
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+          install-only: true
+          skip-cache: true
+
+      - uses: anthropics/claude-code-action@v1
+        env:
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: "/ticket-build ${{ github.event.issue.number }}"
+          claude_args: |
+            --permission-mode acceptEdits
+            --allowedTools "Bash"
+            --append-system-prompt "This run is on GitHub Actions. Nobody can answer questions during the run, and files that are not pushed are lost when it ends."
+
+      - name: Check that the build finished
+        run: |
+          labels=$(gh issue view "$ISSUE" --json labels --jq '.labels[].name')
+          if grep -qx approved <<< "$labels"; then
+            echo "The label approved is still set, so the build was not finished."
+            exit 1
+          fi
+
+      - name: Report a failed run
+        if: failure() || cancelled()
+        run: |
+          gh issue edit "$ISSUE" --remove-label approved --add-label blocked
+          gh issue comment "$ISSUE" --body "The build run failed. Details: $RUN_URL. To try again, add the label \`approved\`."
