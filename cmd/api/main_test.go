@@ -51,24 +51,29 @@ func TestProgramSearchesSampleCars(t *testing.T) {
 	p := start(t, "PORT="+strconv.Itoa(port))
 	p.waitHealthy(t, port)
 
-	client := http.Client{Timeout: waitLimit, Transport: &http.Transport{DisableKeepAlives: true}}
-	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/cars/search?make=examplo&model=samplon", port))
-	if err != nil {
-		t.Fatal(err)
+	for _, tt := range []struct {
+		make, model string
+		wantMake    string
+		wantModels  []string
+	}{
+		{"examplo", "samplon", "Examplo", []string{"Samplon", "Samplon Plus"}},
+		{"mercedes-benz", "", "Mercedes-Benz", []string{"A-Klasse", "C-Klasse", "E-Klasse", "GLC", "S-Klasse"}},
+		{"bmw", "", "BMW", []string{"1er", "3er", "5er", "X1", "X5"}},
+		{"toyota", "", "Toyota", []string{"Aygo X", "C-HR", "Corolla", "RAV4", "Yaris"}},
+		{"toyota", "co", "Toyota", []string{"Corolla"}},
+		{"examplo", "", "Examplo", []string{"Prototypo", "Samplon", "Samplon Plus"}},
+		{"müstermobil", "", "Müstermobil", []string{"Probando", "Samplette", "Ärmelix"}},
+		{"placeholdra", "", "Placeholdra", []string{"Dolorix", "Ipsumo", "Lorema"}},
+	} {
+		var list []string
+		for _, model := range tt.wantModels {
+			list = append(list, fmt.Sprintf(`{"make":%q,"model":%q}`, tt.wantMake, model))
+		}
+		wantSearch(t, port, tt.make, tt.model, `{"cars":[`+strings.Join(list, ",")+`]}`)
 	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("read body: %v", err)
-	}
-	const want = `{"cars":[{"make":"Examplo","model":"Samplon"},{"make":"Examplo","model":"Samplon Plus"}],` +
-		`"credit":"Made-up sample data, not real cars. No third-party licence applies."}`
-	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != want {
-		t.Errorf("response = %d %s, want 200 %s", resp.StatusCode, body, want)
-	}
-	if got := resp.Header.Get("Content-Type"); got != "application/json" {
-		t.Errorf("Content-Type = %q, want application/json", got)
-	}
+	wantSearch(t, port, "mercedes", "", `{"cars":[]}`) // the whole make must match
+	wantResponse(t, port, "toyota", "c", http.StatusBadRequest,
+		`{"error":{"code":"invalid_request","message":"model must be 2 to 50 characters long"}}`)
 
 	p.signal(t, syscall.SIGTERM)
 	p.wantExit(t, 0, waitLimit)
@@ -167,8 +172,7 @@ func TestProgramDefaultCarsFile(t *testing.T) {
 	dir, port := t.TempDir(), freePort(t)
 	p := startIn(t, dir, "PORT="+strconv.Itoa(port)) // CARS_FILE unset
 	p.waitHealthy(t, port)
-	wantSearch(t, port, "Müstermobil", "ärm", `{"cars":[{"make":"Müstermobil","model":"Ärmelix"}],`+
-		`"credit":"Made-up sample data, not real cars. No third-party licence applies."}`)
+	wantSearch(t, port, "Müstermobil", "ärm", `{"cars":[{"make":"Müstermobil","model":"Ärmelix"}]}`)
 	p.signal(t, syscall.SIGTERM)
 	p.wantExit(t, 0, waitLimit)
 	p.checkLogs(t)
@@ -177,13 +181,15 @@ func TestProgramDefaultCarsFile(t *testing.T) {
 
 func TestProgramUsesCarsFile(t *testing.T) {
 	t.Parallel()
-	const content = `{"credit":"Another made-up credit","cars":[{"make":"Novumo","model":"Zweito"}]}`
+	const content = `{"cars":[{"make":"Novumo","model":"Zweito"}]}`
 	path := writeCarsFile(t, content)
 	workDir, port := t.TempDir(), freePort(t)
 	p := startIn(t, workDir, "PORT="+strconv.Itoa(port), "CARS_FILE="+path)
 	p.waitHealthy(t, port)
-	wantSearch(t, port, "novumo", "", `{"cars":[{"make":"Novumo","model":"Zweito"}],"credit":"Another made-up credit"}`)
-	wantSearch(t, port, "examplo", "", `{"cars":[],"credit":"Another made-up credit"}`)
+	wantSearch(t, port, "novumo", "", `{"cars":[{"make":"Novumo","model":"Zweito"}]}`)
+	for _, startingMake := range []string{"examplo", "mercedes-benz", "bmw", "toyota"} {
+		wantSearch(t, port, startingMake, "", `{"cars":[]}`)
+	}
 	p.signal(t, syscall.SIGTERM)
 	p.wantExit(t, 0, waitLimit)
 	p.checkLogs(t)
@@ -203,22 +209,22 @@ func TestProgramEmptyCarsFileSetting(t *testing.T) {
 func TestProgramBrokenCarsFile(t *testing.T) {
 	t.Parallel()
 	const car = `{"make":"Examplo","model":"Samplon"}`
-	for name, content := range map[string]string{
-		"malformed JSON":    `{"credit":"Another made-up credit","cars":[`,
-		"empty file":        "",
-		"car without make":  `{"credit":"Another made-up credit","cars":[{"model":"Samplon"}]}`,
-		"car without model": `{"credit":"Another made-up credit","cars":[{"make":"Examplo"}]}`,
-		"same car twice":    `{"credit":"Another made-up credit","cars":[` + car + `,` + car + `]}`,
-		"missing credit":    `{"cars":[` + car + `]}`,
-		"empty credit":      `{"credit":"","cars":[` + car + `]}`,
+	for name, tt := range map[string]struct{ content, want string }{
+		"malformed JSON":       {`{"cars":[`, "unexpected EOF"},
+		"empty file":           {"", "unexpected EOF"},
+		"car without make":     {`{"cars":[{"model":"Samplon"}]}`, "the make is empty"},
+		"car without model":    {`{"cars":[{"make":"Examplo"}]}`, "the model is empty"},
+		"same car twice":       {`{"cars":[` + car + `,` + car + `]}`, "car 2: "},
+		"from earlier version": {`{"credit":"Another made-up credit","cars":[` + car + `]}`, `"credit"`},
+		"empty credit":         {`{"credit":"","cars":[` + car + `]}`, `"credit"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			path := writeCarsFile(t, content)
+			path := writeCarsFile(t, tt.content)
 			p := start(t, "PORT="+strconv.Itoa(freePort(t)), "CARS_FILE="+path)
 			p.wantExit(t, 1, waitLimit)
-			p.wantLoggedError(t, path)
-			wantContent(t, path, content)
+			p.wantLoggedError(t, path, tt.want)
+			wantContent(t, path, tt.content)
 			wantFiles(t, filepath.Dir(path), "cars.json")
 		})
 	}
@@ -247,7 +253,7 @@ func TestProgramCannotUseCarsFile(t *testing.T) {
 	})
 	t.Run("unreadable file", func(t *testing.T) {
 		t.Parallel()
-		path := writeCarsFile(t, `{"credit":"Another made-up credit","cars":[]}`)
+		path := writeCarsFile(t, `{"cars":[]}`)
 		setMode(t, path, 0)
 		check(t, path)
 	})
@@ -303,8 +309,15 @@ func TestProgramCutsOffRequestAfterTenSeconds(t *testing.T) {
 	}
 }
 
-// wantSearch checks the whole response to a search. An empty model is not sent.
+// wantSearch checks the whole response to a valid search.
 func wantSearch(t *testing.T, port int, make, model, want string) {
+	t.Helper()
+	wantResponse(t, port, make, model, http.StatusOK, want)
+}
+
+// wantResponse checks the whole response to a search. An empty model is not
+// sent.
+func wantResponse(t *testing.T, port int, make, model string, status int, want string) {
 	t.Helper()
 	values := url.Values{"make": {make}}
 	if model != "" {
@@ -320,8 +333,11 @@ func wantSearch(t *testing.T, port int, make, model, want string) {
 	if err != nil {
 		t.Fatalf("read body: %v", err)
 	}
-	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != want {
-		t.Errorf("response = %d %s, want 200 %s", resp.StatusCode, body, want)
+	if resp.StatusCode != status || strings.TrimSpace(string(body)) != want {
+		t.Errorf("search for %q %q = %d %s, want %d %s", make, model, resp.StatusCode, body, status, want)
+	}
+	if got := resp.Header.Get("Content-Type"); got != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", got)
 	}
 }
 

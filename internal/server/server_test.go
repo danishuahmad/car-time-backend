@@ -284,7 +284,7 @@ func newHandler(source cars.Source) http.Handler {
 	return server.NewHandler(slog.New(slog.DiscardHandler), source, cars.SearchTimeout)
 }
 
-// newSource returns a source with the made-up starting cars.
+// newSource returns a source with the starting cars.
 func newSource(t *testing.T) cars.Source {
 	t.Helper()
 	store, err := carstore.Open(filepath.Join(t.TempDir(), "cars.json"))

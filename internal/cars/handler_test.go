@@ -84,9 +84,6 @@ func TestSearchMatching(t *testing.T) {
 			if !slices.Equal(got.Cars, tt.want) {
 				t.Errorf("cars = %v, want %v", got.Cars, tt.want)
 			}
-			if got.Credit != sampleCredit {
-				t.Errorf("credit = %q, want %q", got.Credit, sampleCredit)
-			}
 			if tt.want == nil && !strings.Contains(rec.Body.String(), `"cars":[]`) {
 				t.Errorf(`body = %s, want it to contain "cars":[]`, rec.Body)
 			}
@@ -97,7 +94,7 @@ func TestSearchMatching(t *testing.T) {
 // The parsed body is compared as a whole, so extra fields fail the test.
 func TestSearchResponseShape(t *testing.T) {
 	source := &fakeSource{search: func(context.Context) (cars.Result, error) {
-		return cars.Result{Cars: []cars.Car{{Make: "Examplo", Model: "Samplon"}}, Credit: "Another made-up credit"}, nil
+		return cars.Result{Cars: []cars.Car{{Make: "Examplo", Model: "Samplon"}}}, nil
 	}}
 	rec := search(slog.DiscardHandler, source, waitLimit, "make=examplo")
 	checkResponse(t, rec, http.StatusOK)
@@ -106,8 +103,7 @@ func TestSearchResponseShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]any{
-		"cars":   []any{map[string]any{"make": "Examplo", "model": "Samplon"}},
-		"credit": "Another made-up credit",
+		"cars": []any{map[string]any{"make": "Examplo", "model": "Samplon"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("body = %v, want %v", got, want)
@@ -116,14 +112,12 @@ func TestSearchResponseShape(t *testing.T) {
 
 func TestSearchNilCarsBecomeEmptyList(t *testing.T) {
 	source := &fakeSource{search: func(context.Context) (cars.Result, error) {
-		return cars.Result{Credit: "Another made-up credit"}, nil
+		return cars.Result{}, nil
 	}}
 	rec := search(slog.DiscardHandler, source, waitLimit, "make=examplo")
 	checkResponse(t, rec, http.StatusOK)
-	for _, part := range []string{`"cars":[]`, `"credit":"Another made-up credit"`} {
-		if !strings.Contains(rec.Body.String(), part) {
-			t.Errorf("body = %s, want it to contain %s", rec.Body, part)
-		}
+	if got, want := strings.TrimSpace(rec.Body.String()), `{"cars":[]}`; got != want {
+		t.Errorf("body = %s, want %s", got, want)
 	}
 }
 

@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 )
 
 // startingData is written to the file on the first start.
@@ -21,7 +20,7 @@ var startingData []byte
 // newFileMode lets only the server's user read and change a file it creates.
 const newFileMode fs.FileMode = 0o600
 
-// storage is the JSON file with the cars and the credit.
+// storage is the JSON file with the cars.
 type storage struct {
 	path string
 	mode fs.FileMode // kept when a save replaces the file
@@ -29,8 +28,7 @@ type storage struct {
 
 // fileContent is the layout of the file.
 type fileContent struct {
-	Credit string    `json:"credit"`
-	Cars   []fileCar `json:"cars"`
+	Cars []fileCar `json:"cars"`
 }
 
 type fileCar struct {
@@ -39,9 +37,9 @@ type fileCar struct {
 }
 
 // Open returns the service for the cars in the JSON file at path. If the file
-// does not exist, Open creates it with made-up cars, but it does not create
-// the directory. It never changes an existing file. Only one running program
-// may use the file.
+// does not exist, Open creates it with the starting cars, but it does not
+// create the directory. It never changes an existing file. Only one running
+// program may use the file.
 func Open(path string) (*Service, error) {
 	store := storage{path: path, mode: newFileMode}
 	data, err := os.ReadFile(path)
@@ -58,51 +56,48 @@ func Open(path string) (*Service, error) {
 		return nil, fmt.Errorf("open cars file %q: %w", path, err)
 	}
 
-	cars, credit, err := decode(data)
+	cars, err := decode(data)
 	if err != nil {
 		return nil, fmt.Errorf("broken cars file %q: %w", path, err)
 	}
-	service := &Service{storage: store, credit: credit}
+	service := &Service{storage: store}
 	service.cars.Store(&cars)
 	return service, nil
 }
 
 // decode reads and checks the content of the file. The cars it returns are
 // sorted.
-func decode(data []byte) (cars []Car, credit string, err error) {
+func decode(data []byte) ([]Car, error) {
 	// This version of the json package also refuses invalid UTF-8, repeated
 	// keys, keys in the wrong case and data after the value.
 	var content fileContent
 	if err := json.Unmarshal(data, &content, json.RejectUnknownMembers(true)); err != nil {
-		return nil, "", fmt.Errorf("read JSON: %w", err)
-	}
-	if strings.TrimSpace(content.Credit) == "" {
-		return nil, "", errors.New("the credit is missing or empty")
+		return nil, fmt.Errorf("read JSON: %w", err)
 	}
 	if content.Cars == nil {
-		return nil, "", errors.New("the list of cars is missing")
+		return nil, errors.New("the list of cars is missing")
 	}
 
-	cars = make([]Car, 0, len(content.Cars))
+	cars := make([]Car, 0, len(content.Cars))
 	seen := make(map[Car]bool, len(content.Cars))
 	for i, entry := range content.Cars {
 		car, err := cleanCar(Car(entry))
 		if err != nil {
-			return nil, "", fmt.Errorf("car %d: %w", i+1, err)
+			return nil, fmt.Errorf("car %d: %w", i+1, err)
 		}
 		if seen[car] {
-			return nil, "", fmt.Errorf("car %d: %q %q is in the list twice", i+1, car.Make, car.Model)
+			return nil, fmt.Errorf("car %d: %q %q is in the list twice", i+1, car.Make, car.Model)
 		}
 		seen[car] = true
 		cars = append(cars, car)
 	}
 	slices.SortFunc(cars, compareCars)
-	return cars, content.Credit, nil
+	return cars, nil
 }
 
 // save replaces the file. If it fails, the file is unchanged.
-func (s storage) save(cars []Car, credit string) error {
-	content := fileContent{Credit: credit, Cars: make([]fileCar, 0, len(cars))}
+func (s storage) save(cars []Car) error {
+	content := fileContent{Cars: make([]fileCar, 0, len(cars))}
 	for _, car := range cars {
 		content.Cars = append(content.Cars, fileCar(car))
 	}

@@ -25,7 +25,7 @@ func (s storeSource) Search(ctx context.Context, query Query) (Result, error) {
 		return Result{}, fmt.Errorf("search cars: %w", err)
 	}
 	first := found.Cars[:min(len(found.Cars), maxResults)]
-	result := Result{Cars: make([]Car, 0, len(first)), Credit: found.Credit}
+	result := Result{Cars: make([]Car, 0, len(first))}
 	for _, car := range first {
 		result.Cars = append(result.Cars, Car(car))
 	}

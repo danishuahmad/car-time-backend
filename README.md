@@ -7,7 +7,8 @@ new. It is not built yet, and its data source and database are undecided.
 Today the server has:
 
 - a health check, `GET /healthz`
-- a car search, `GET /cars/search`, which returns made-up sample cars only
+- a car search, `GET /cars/search`, which starts with 24 sample cars, some with
+  real names and some invented
 - a data handler service for other Go code, which stores the cars in a file
 - a page to read about the API and try it, `GET /docs`
 - the API described as an OpenAPI file, `GET /openapi.json`
@@ -55,21 +56,20 @@ The program does not load `.env` files. Set the variables in the environment.
 
 ### Cars file
 
-The cars and the data credit are stored in one JSON file, so changes survive a
-restart:
+The cars are stored in one JSON file, so changes survive a restart:
 
 ```json
 {
-  "credit": "Made-up sample data, not real cars. No third-party licence applies.",
   "cars": [
     {"make": "Examplo", "model": "Samplon"}
   ]
 }
 ```
 
-If the file does not exist, the server creates it on the first start with nine
-made-up cars, from
-[internal/carstore/starting_cars.json](internal/carstore/starting_cars.json).
+If the file does not exist, the server creates it on the first start with 24
+cars, from
+[internal/carstore/starting_cars.json](internal/carstore/starting_cars.json):
+15 with real names from Mercedes-Benz, BMW and Toyota, and nine invented ones.
 It never replaces an existing file with this starting data. To start again with
 it, stop the server and delete the file. Git ignores `cars.json` in the
 repository root.
@@ -82,9 +82,17 @@ if the file:
   missing or not writable. The server does not create directories.
 - is not valid JSON in the layout above, or has unknown fields
 - has a car without make or model, or the same car twice
-- has no credit
+- has no list of cars
 
 An empty list of cars is valid.
+
+A cars file from an earlier version has a `credit` line, which is now an
+unknown field, so the server stops at startup. Do one of these:
+
+- Remove the `credit` line from the file. This keeps the saved cars, but does
+  not add the new starting cars.
+- Delete the file. The next start creates it again with the starting cars. This
+  discards all saved changes.
 
 Only one running server may use the file. Do not edit it while the server runs:
 the next change would overwrite your edits. The server needs write access to
@@ -118,8 +126,7 @@ A successful search returns status `200`:
   "cars": [
     {"make": "Examplo", "model": "Samplon"},
     {"make": "Examplo", "model": "Samplon Plus"}
-  ],
-  "credit": "Made-up sample data, not real cars. No third-party licence applies."
+  ]
 }
 ```
 
@@ -127,8 +134,12 @@ Results are sorted by make, then model. Only the first 50 are returned, and
 the response does not say if there are more. If nothing matches, `cars` is
 `[]`.
 
-The cars come from the [data handler service](#data-handler-service). The
-starting cars are made-up sample data. No third-party licence applies to them.
+The cars come from the [data handler service](#data-handler-service). Some
+of the starting cars have real names and some are invented. All were typed by
+hand, not copied from a third-party source.
+
+Because the whole make must match, `make=mercedes` finds nothing. Search for
+`mercedes-benz` instead.
 
 Errors look like this:
 
@@ -150,7 +161,7 @@ functions. There are no HTTP endpoints to add, update or delete cars.
 
 | Function | What it does |
 | --- | --- |
-| `Get` | Returns all cars that match a make, a model or both, or all cars if neither is given, plus the credit |
+| `Get` | Returns all cars that match a make, a model or both, or all cars if neither is given |
 | `Add` | Stores a new car |
 | `Update` | Changes the make and model of a car |
 | `Delete` | Removes a car |
