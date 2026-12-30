@@ -209,7 +209,73 @@ Run these from the repository root:
 | Build | `go build ./...` |
 | Test | `go test ./...` |
 | Check | `go vet ./...` |
+| Code check | `golangci-lint run` |
 | Format | `gofmt -w .` |
+
+## Code check
+
+[golangci-lint](https://golangci-lint.run/) checks all Go code against the rules
+in [.golangci.yml](.golangci.yml). Use version 2.16.0.
+
+### Install golangci-lint
+
+1. Run this command, from the
+   [official install page](https://golangci-lint.run/docs/welcome/install/local/):
+
+   ```sh
+   curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b $(go env GOPATH)/bin v2.16.0
+   ```
+
+2. Make sure that the directory `$(go env GOPATH)/bin` is on your `PATH`.
+3. Check the version. This prints `2.16.0`:
+
+   ```sh
+   golangci-lint version --short
+   ```
+
+It is a separate program, so `go.mod` does not change.
+
+### Run the check
+
+From the repository root:
+
+```sh
+golangci-lint run
+```
+
+It checks the whole repository every time, not only the changed code.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | No problems |
+| 1 | Problems found |
+| Any other | The check could not run properly |
+
+`golangci-lint run` also exits with 0 if `.golangci.yml` is missing or has an unknown setting, so run `golangci-lint config verify` first.
+
+After a change to `.golangci.yml`, run `golangci-lint config verify`.
+
+### Rules
+
+| Rule | Production files | Test files (`_test.go`) | Checked by |
+| --- | --- | --- | --- |
+| Standard rules | Yes | Yes | `errcheck`, `govet`, `ineffassign`, `staticcheck`, `unused` |
+| File name | Lower case with underscores, digits allowed | Same | `revive`, rule `filename-format` |
+| File length | At most 300 lines | At most 600 lines | `revive`, rule `file-length-limit` |
+| Function length | At most 60 lines and at most 40 statements | No limit | `funlen` |
+| Line length | At most 140 characters | Same | `lll` |
+
+- File length includes comments and blank lines.
+- Function length counts the lines between the first and last line of the
+  function, without comment lines.
+- In line length, a tab counts as 1 character. Import lines and `//go:`
+  directives are not checked.
+- For a test file with more than 600 lines, the message names the limit 300.
+  The real limit is 600.
+
+An exception needs Danish's approval. It is a `//nolint:<linter>` comment with
+the reason or, if that does not work, an exclusion for that file and rule in
+`.golangci.yml`.
 
 ## Claude workflow
 
@@ -221,6 +287,7 @@ You need:
 - Claude Code
 - The GitHub CLI (`gh`), signed in with permission to edit issues, push
   branches and open pull requests
+- [golangci-lint](#install-golangci-lint) 2.16.0
 
 Only tickets opened by the repository owner are processed. Issue and pull
 request comments are ignored.
@@ -234,8 +301,11 @@ Run the `/ticket-` commands in Claude Code, opened in this repository.
    `spec-ready`.
 3. Danish reviews the spec, resolves its open questions and adds the label
    `approved`. Agents never add this label.
-4. `/ticket-build <number>` checks the ticket, then runs development, testing
-   and the draft pull request. It pauses for Danish's go-ahead between stages.
+4. `/ticket-build <number>` checks the ticket, then runs development, testing,
+   the code check and the draft pull request. It pauses for Danish's go-ahead
+   between stages. Problems from the code check block the draft pull request
+   until they are fixed or Danish approves an exception. If code changes after
+   the code check, the tests and the code check run again.
 5. Danish reviews and merges the pull request.
 
 `/ticket-build` stops at the check if:
@@ -243,6 +313,8 @@ Run the `/ticket-` commands in Claude Code, opened in this repository.
 - the label `approved` or the spec is missing
 - the spec still has open questions
 - the working tree has uncommitted changes
+- golangci-lint is missing or has another version. It then shows the install
+  steps.
 
 ### Agents
 
@@ -251,6 +323,7 @@ Run the `/ticket-` commands in Claude Code, opened in this repository.
 | `spec-writer` | Writes the spec |
 | `developer` | Writes production code |
 | `tester` | Writes and runs tests |
+| `code-checker` | Runs the code check and reports problems, changes nothing |
 | `pr-creator` | Commits, pushes and opens the draft pull request |
 
 ### Labels

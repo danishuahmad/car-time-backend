@@ -274,7 +274,7 @@ func TestSearchClientDisconnects(t *testing.T) {
 	go func() {
 		resp, err := srv.Client().Do(req)
 		if err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 		}
 		clientErr <- err
 	}()

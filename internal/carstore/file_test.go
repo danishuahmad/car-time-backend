@@ -87,7 +87,11 @@ func setMode(t *testing.T, path string, mode fs.FileMode) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Chmod(path, info.Mode().Perm()) })
+	t.Cleanup(func() {
+		if err := os.Chmod(path, info.Mode().Perm()); err != nil {
+			t.Error(err)
+		}
+	})
 	if err := os.Chmod(path, mode); err != nil {
 		t.Fatal(err)
 	}
