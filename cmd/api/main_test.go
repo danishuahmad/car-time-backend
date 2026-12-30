@@ -102,17 +102,8 @@ func TestProgramServesDocsOutsideRepository(t *testing.T) {
 	port := freePort(t)
 	p := start(t, "PORT="+strconv.Itoa(port))
 	p.waitHealthy(t, port)
-	client := http.Client{Timeout: waitLimit, Transport: &http.Transport{DisableKeepAlives: true}}
 	for path, content := range want {
-		resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d%s", port, path))
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if err != nil {
-			t.Fatalf("read %s: %v", path, err)
-		}
+		resp, body := get(t, port, path)
 		if resp.StatusCode != http.StatusOK || !bytes.Equal(body, content) {
 			t.Errorf("GET %s = %d with %d bytes, want 200 with the %d bytes of the stored file",
 				path, resp.StatusCode, len(body), len(content))
@@ -130,7 +121,9 @@ func TestProgramDefaultPort(t *testing.T) {
 		if err != nil {
 			t.Skipf("port 8080 must be free for this test: %v", err)
 		}
-		ln.Close()
+		if err := ln.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	p := start(t) // PORT unset
 	p.waitHealthy(t, 8080)
@@ -157,7 +150,7 @@ func TestProgramPortInUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
 
 	p := start(t, "PORT="+port)
@@ -323,22 +316,29 @@ func wantResponse(t *testing.T, port int, make, model string, status int, want s
 	if model != "" {
 		values.Set("model", model)
 	}
-	client := http.Client{Timeout: waitLimit, Transport: &http.Transport{DisableKeepAlives: true}}
-	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/cars/search?%s", port, values.Encode()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("read body: %v", err)
-	}
+	resp, body := get(t, port, "/cars/search?"+values.Encode())
 	if resp.StatusCode != status || strings.TrimSpace(string(body)) != want {
 		t.Errorf("search for %q %q = %d %s, want %d %s", make, model, resp.StatusCode, body, status, want)
 	}
 	if got := resp.Header.Get("Content-Type"); got != "application/json" {
 		t.Errorf("Content-Type = %q, want application/json", got)
 	}
+}
+
+// get returns the response to a GET request and its whole body.
+func get(t *testing.T, port int, path string) (*http.Response, []byte) {
+	t.Helper()
+	client := http.Client{Timeout: waitLimit, Transport: &http.Transport{DisableKeepAlives: true}}
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d%s", port, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return resp, body
 }
 
 func writeCarsFile(t *testing.T, content string) string {
@@ -383,7 +383,11 @@ func setMode(t *testing.T, path string, mode os.FileMode) {
 	if os.Getuid() == 0 {
 		t.Skip("root ignores file permissions")
 	}
-	t.Cleanup(func() { os.Chmod(path, 0o700) })
+	t.Cleanup(func() {
+		if err := os.Chmod(path, 0o700); err != nil {
+			t.Error(err)
+		}
+	})
 	if err := os.Chmod(path, mode); err != nil {
 		t.Fatal(err)
 	}
@@ -422,11 +426,11 @@ func startIn(t *testing.T, dir string, env ...string) *process {
 		t.Fatalf("start program: %v", err)
 	}
 	go func() {
-		p.cmd.Wait() // the exit code is read from ProcessState
+		_ = p.cmd.Wait() // the exit code is read from ProcessState
 		close(p.done)
 	}()
 	t.Cleanup(func() {
-		p.cmd.Process.Kill()
+		_ = p.cmd.Process.Kill() // fails if the program has already exited
 		<-p.done
 	})
 	return p
@@ -478,7 +482,7 @@ func (p *process) waitRefused(t *testing.T, port int) {
 		if err != nil {
 			return
 		}
-		conn.Close()
+		_ = conn.Close()
 	}
 	t.Fatal("program still accepts connections after the signal")
 }
@@ -530,7 +534,7 @@ func holdRequest(t *testing.T, port int) *heldRequest {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { conn.Close() })
+	t.Cleanup(func() { _ = conn.Close() })
 	if err := conn.SetDeadline(time.Now().Add(3 * waitLimit)); err != nil {
 		t.Fatal(err)
 	}
@@ -554,7 +558,7 @@ func (r *heldRequest) wantHealthy(t *testing.T) {
 
 func checkHealthy(t *testing.T, resp *http.Response) {
 	t.Helper()
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatalf("read body: %v", err)
@@ -570,8 +574,11 @@ func freePort(t *testing.T) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
+	port := ln.Addr().(*net.TCPAddr).Port
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return port
 }
 
 // syncBuffer can be read while the child process still writes to it.

@@ -172,7 +172,9 @@ func TestServeFinishesRunningRequest(t *testing.T) {
 	s := startServe(t, slog.DiscardHandler, waitLimit, func(w http.ResponseWriter, _ *http.Request) {
 		close(started)
 		<-release
-		io.WriteString(w, "finished")
+		if _, err := io.WriteString(w, "finished"); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	})
 	response := s.get()
 	receive(t, started, "the request to start")
@@ -326,7 +328,7 @@ func (s *running) get() <-chan response {
 			result <- response{err: err}
 			return
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		body, err := io.ReadAll(resp.Body)
 		result <- response{string(body), err}
 	}()
@@ -341,7 +343,7 @@ func (s *running) waitRefused(t *testing.T) {
 		if err != nil {
 			return
 		}
-		conn.Close()
+		_ = conn.Close()
 	}
 	t.Fatal("server still accepts connections after cancellation")
 }
@@ -352,7 +354,7 @@ func listen(t *testing.T) net.Listener {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() { _ = ln.Close() }) // Serve has usually closed it already
 	return ln
 }
 
