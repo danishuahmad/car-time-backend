@@ -113,7 +113,7 @@ type sourceFunc func(context.Context) (cars.Result, error)
 
 func (f sourceFunc) Search(ctx context.Context, _ cars.Query) (cars.Result, error) { return f(ctx) }
 
-// newStore returns a car store with the made-up starting cars.
+// newStore returns a car store with the starting cars.
 func newStore(t *testing.T) *carstore.Service {
 	t.Helper()
 	store, err := carstore.Open(filepath.Join(t.TempDir(), "cars.json"))
@@ -294,11 +294,11 @@ func TestCompareDetectsDrift(t *testing.T) {
 		{"extra status", `"504":`, `"500":{"description":"x"},"504":`, "/cars/search 500: documented but not tested"},
 		{"content type", `"application/json"`, `"text/plain"`, `documented ["text/plain"]`},
 		{"extra content type", `"content":{`, `"content":{"text/plain":{},`, `"text/plain"]`},
-		{"field renamed", `"credit":{`, `"source":{`, `body: fields ["cars" "credit"], documented ["cars" "source"]`},
+		{"field renamed", `"cars":{`, `"vehicles":{`, `body: fields ["cars"], documented ["vehicles"]`},
 		{"nested field renamed", `"message":{`, `"text":{`, `body.error: fields`},
 		{"item field renamed", `"model":{`, `"name":{`, `body.cars[0]: fields`},
-		{"extra field", `"credit":{`, `"total":{"type":"string"},"credit":{`, `documented ["cars" "credit" "total"]`},
-		{"not required", `"required":["cars","credit"]`, `"required":["cars"]`, `required ["cars"]`},
+		{"extra field", `"cars":{`, `"total":{"type":"string"},"cars":{`, `body: fields ["cars"], documented ["cars" "total"]`},
+		{"not required", `"required":["cars"]`, `"required":[]`, `required [], documented fields ["cars"]`},
 		{"type", `"type":"array"`, `"type":"string"`, "body.cars: is []interface {}, documented as string"},
 		{"error code", `["source_timeout"]`, `["timeout"]`, `is "source_timeout"`},
 		{"extra error code", `["source_error"]`, `["source_error","other"]`, `is "source_error"`},
@@ -328,7 +328,7 @@ func TestCompareDetectsDrift(t *testing.T) {
 	}{
 		{"health field renamed", "/healthz", 200, `"status"`, `"state"`, "body: fields"},
 		{"health value", "/healthz", 200, `"ok"`, `"up"`, `is "up"`},
-		{"extra field", "/cars/search", 200, `"credit":`, `"total":1,"credit":`, `"total"]`},
+		{"extra field", "/cars/search", 200, `"cars":`, `"total":1,"cars":`, `fields ["cars" "total"], documented ["cars"]`},
 		{"item field renamed", "/cars/search", 200, `"model":`, `"name":`, "body.cars[0]: fields"},
 		{"type", "/cars/search", 200, `"Examplo"`, `7`, "body.cars[0].make: is float64"},
 		{"not JSON", "/cars/search", 200, `{`, `<`, "body is not JSON"},
@@ -390,7 +390,7 @@ func TestFileExamples(t *testing.T) {
 	}
 	for _, car := range example.Cars {
 		if !slices.Contains(starting.Cars, carstore.Car(car)) {
-			t.Errorf("example car %v is not a made-up sample car", car)
+			t.Errorf("example car %v is not a starting car", car)
 		}
 	}
 }
@@ -403,7 +403,8 @@ func TestFileDescribesAPI(t *testing.T) {
 	if doc.Servers != nil || bytes.Contains(readFile(t, "openapi.json"), []byte("://")) {
 		t.Error("the file contains a server or an absolute URL, want no fixed host")
 	}
-	wantText(t, "general description", doc.Info.Description, "HEAD", "404", "405", "plain-text")
+	wantText(t, "general description", doc.Info.Description, "HEAD", "404", "405", "plain-text",
+		"24 sample cars, some with real names and some invented")
 
 	got := map[string][]string{} // statuses by path and method
 	for path, methods := range doc.Paths {

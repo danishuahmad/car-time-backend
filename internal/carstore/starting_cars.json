@@ -1,5 +1,4 @@
 {
-  "credit": "Made-up sample data, not real cars. No third-party licence applies.",
   "cars": [
     {"make": "Examplo", "model": "Prototypo"},
     {"make": "Examplo", "model": "Samplon"},
@@ -9,6 +8,21 @@
     {"make": "Müstermobil", "model": "Samplette"},
     {"make": "Placeholdra", "model": "Dolorix"},
     {"make": "Placeholdra", "model": "Ipsumo"},
-    {"make": "Placeholdra", "model": "Lorema"}
+    {"make": "Placeholdra", "model": "Lorema"},
+    {"make": "Mercedes-Benz", "model": "A-Klasse"},
+    {"make": "Mercedes-Benz", "model": "C-Klasse"},
+    {"make": "Mercedes-Benz", "model": "E-Klasse"},
+    {"make": "Mercedes-Benz", "model": "S-Klasse"},
+    {"make": "Mercedes-Benz", "model": "GLC"},
+    {"make": "BMW", "model": "1er"},
+    {"make": "BMW", "model": "3er"},
+    {"make": "BMW", "model": "5er"},
+    {"make": "BMW", "model": "X1"},
+    {"make": "BMW", "model": "X5"},
+    {"make": "Toyota", "model": "Aygo X"},
+    {"make": "Toyota", "model": "Yaris"},
+    {"make": "Toyota", "model": "Corolla"},
+    {"make": "Toyota", "model": "C-HR"},
+    {"make": "Toyota", "model": "RAV4"}
   ]
 }

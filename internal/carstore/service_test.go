@@ -16,22 +16,32 @@ import (
 // they can be reused with another storage. Only the helpers newStorage,
 // emptyStorage and open, in file_test.go, know how the cars are stored.
 
-const (
-	startingCredit = "Made-up sample data, not real cars. No third-party licence applies."
-	testCredit     = "Another made-up credit" // of newStorage
-)
-
-// startingCars are the made-up cars of the first start, in Get's order.
+// startingCars are the cars of the first start, in Get's order.
 var startingCars = []carstore.Car{
+	{Make: "BMW", Model: "1er"},
+	{Make: "BMW", Model: "3er"},
+	{Make: "BMW", Model: "5er"},
+	{Make: "BMW", Model: "X1"},
+	{Make: "BMW", Model: "X5"},
 	{Make: "Examplo", Model: "Prototypo"},
 	{Make: "Examplo", Model: "Samplon"},
 	{Make: "Examplo", Model: "Samplon Plus"},
+	{Make: "Mercedes-Benz", Model: "A-Klasse"},
+	{Make: "Mercedes-Benz", Model: "C-Klasse"},
+	{Make: "Mercedes-Benz", Model: "E-Klasse"},
+	{Make: "Mercedes-Benz", Model: "GLC"},
+	{Make: "Mercedes-Benz", Model: "S-Klasse"},
 	{Make: "Müstermobil", Model: "Probando"},
 	{Make: "Müstermobil", Model: "Samplette"},
 	{Make: "Müstermobil", Model: "Ärmelix"},
 	{Make: "Placeholdra", Model: "Dolorix"},
 	{Make: "Placeholdra", Model: "Ipsumo"},
 	{Make: "Placeholdra", Model: "Lorema"},
+	{Make: "Toyota", Model: "Aygo X"},
+	{Make: "Toyota", Model: "C-HR"},
+	{Make: "Toyota", Model: "Corolla"},
+	{Make: "Toyota", Model: "RAV4"},
+	{Make: "Toyota", Model: "Yaris"},
 }
 
 var (
@@ -43,8 +53,8 @@ var (
 func TestFirstStart(t *testing.T) {
 	t.Parallel()
 	storage := emptyStorage(t)
-	wantCars(t, open(t, storage), startingCredit, startingCars...)
-	wantCars(t, open(t, storage), startingCredit, startingCars...)
+	wantCars(t, open(t, storage), startingCars...)
+	wantCars(t, open(t, storage), startingCars...)
 }
 
 func TestGet(t *testing.T) {
@@ -81,9 +91,6 @@ func TestGet(t *testing.T) {
 			if got.Cars == nil || !slices.Equal(got.Cars, tt.want) {
 				t.Errorf("cars = %#v, want %v, not nil", got.Cars, tt.want)
 			}
-			if got.Credit != testCredit {
-				t.Errorf("credit = %q, want %q", got.Credit, testCredit)
-			}
 		})
 	}
 }
@@ -110,14 +117,14 @@ func TestGetSorts(t *testing.T) {
 		{Make: "Zebrino", Model: "Samplon"},
 		{Make: "Äbrino", Model: "Samplon"},
 	}
-	wantCars(t, store, testCredit, want...)
+	wantCars(t, store, want...)
 
 	// A change must keep the order too.
 	added := carstore.Car{Make: "EXAMPLO", Model: "samplon"}
 	if err := store.Add(context.Background(), added); err != nil {
 		t.Fatal(err)
 	}
-	wantCars(t, store, testCredit, slices.Insert(want, 1, added)...)
+	wantCars(t, store, slices.Insert(want, 1, added)...)
 }
 
 func TestGetReturnsMoreThan50(t *testing.T) {
@@ -127,7 +134,7 @@ func TestGetReturnsMoreThan50(t *testing.T) {
 		list = append(list, carstore.Car{Make: "Examplo", Model: fmt.Sprintf("Samplon %02d", 59-i)})
 		want = append(want, carstore.Car{Make: "Examplo", Model: fmt.Sprintf("Samplon %02d", i)})
 	}
-	wantCars(t, open(t, newStorage(t, list...)), testCredit, want...)
+	wantCars(t, open(t, newStorage(t, list...)), want...)
 }
 
 func TestGetResultBelongsToCaller(t *testing.T) {
@@ -140,7 +147,7 @@ func TestGetResultBelongsToCaller(t *testing.T) {
 	for i := range got.Cars {
 		got.Cars[i] = umlaut
 	}
-	wantCars(t, store, testCredit, samplon, samplonPlus)
+	wantCars(t, store, samplon, samplonPlus)
 }
 
 // change is a call of Add, Update or Delete.
@@ -190,8 +197,8 @@ func TestChanges(t *testing.T) {
 			if err := tt.change(context.Background(), store); err != nil {
 				t.Fatal(err)
 			}
-			wantCars(t, store, testCredit, tt.want...)
-			wantCars(t, open(t, storage), testCredit, tt.want...)
+			wantCars(t, store, tt.want...)
+			wantCars(t, open(t, storage), tt.want...)
 		})
 	}
 }
@@ -236,8 +243,8 @@ func TestRefusedChanges(t *testing.T) {
 			storage := newStorage(t, samplon, samplonPlus, umlaut)
 			store := open(t, storage)
 			wantError(t, tt.change(context.Background(), store), tt.want)
-			wantCars(t, store, testCredit, samplon, samplonPlus, umlaut)
-			wantCars(t, open(t, storage), testCredit, samplon, samplonPlus, umlaut)
+			wantCars(t, store, samplon, samplonPlus, umlaut)
+			wantCars(t, open(t, storage), samplon, samplonPlus, umlaut)
 		})
 	}
 }
@@ -261,8 +268,8 @@ func TestCancelledContext(t *testing.T) {
 			t.Errorf("%s: error = %v, want context.Canceled", name, err)
 		}
 	}
-	wantCars(t, store, testCredit, samplon, samplonPlus)
-	wantCars(t, open(t, storage), testCredit, samplon, samplonPlus)
+	wantCars(t, store, samplon, samplonPlus)
+	wantCars(t, open(t, storage), samplon, samplonPlus)
 }
 
 func TestRestartKeepsChanges(t *testing.T) {
@@ -279,8 +286,18 @@ func TestRestartKeepsChanges(t *testing.T) {
 		}
 	}
 	want := []carstore.Car{
+		{Make: "BMW", Model: "1er"},
+		{Make: "BMW", Model: "3er"},
+		{Make: "BMW", Model: "5er"},
+		{Make: "BMW", Model: "X1"},
+		{Make: "BMW", Model: "X5"},
 		{Make: "Examplo", Model: "Prototypo"},
 		{Make: "Examplo", Model: "Samplon Plus"},
+		{Make: "Mercedes-Benz", Model: "A-Klasse"},
+		{Make: "Mercedes-Benz", Model: "C-Klasse"},
+		{Make: "Mercedes-Benz", Model: "E-Klasse"},
+		{Make: "Mercedes-Benz", Model: "GLC"},
+		{Make: "Mercedes-Benz", Model: "S-Klasse"},
 		{Make: "Müstermobil", Model: "Probando"},
 		{Make: "Müstermobil", Model: "Samplette"},
 		{Make: "Müstermobil", Model: "Ölix"},
@@ -288,9 +305,14 @@ func TestRestartKeepsChanges(t *testing.T) {
 		{Make: "Placeholdra", Model: "Dolorix"},
 		{Make: "Placeholdra", Model: "Ipsumo"},
 		{Make: "Placeholdra", Model: "Lorema"},
+		{Make: "Toyota", Model: "Aygo X"},
+		{Make: "Toyota", Model: "C-HR"},
+		{Make: "Toyota", Model: "Corolla"},
+		{Make: "Toyota", Model: "RAV4"},
+		{Make: "Toyota", Model: "Yaris"},
 	}
-	wantCars(t, store, startingCredit, want...)
-	wantCars(t, open(t, storage), startingCredit, want...)
+	wantCars(t, store, want...)
+	wantCars(t, open(t, storage), want...)
 }
 
 func TestRestartWithoutCars(t *testing.T) {
@@ -302,13 +324,13 @@ func TestRestartWithoutCars(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wantCars(t, store, startingCredit)
+	wantCars(t, store)
 	reopened := open(t, storage)
-	wantCars(t, reopened, startingCredit)
+	wantCars(t, reopened)
 	if err := reopened.Add(context.Background(), samplon); err != nil {
 		t.Fatal(err)
 	}
-	wantCars(t, open(t, storage), startingCredit, samplon)
+	wantCars(t, open(t, storage), samplon)
 }
 
 // Each worker changes a car of its own, and all of them race for the same
@@ -408,12 +430,12 @@ func TestConcurrentUse(t *testing.T) {
 		kept,
 		{Make: "Examplo", Model: fmt.Sprintf("Shared by %d", winner.Load())},
 	}
-	wantCars(t, store, testCredit, want...)
-	wantCars(t, open(t, storage), testCredit, want...)
+	wantCars(t, store, want...)
+	wantCars(t, open(t, storage), want...)
 }
 
 // wantCars checks that the service holds exactly these cars, in this order.
-func wantCars(t *testing.T, store *carstore.Service, credit string, want ...carstore.Car) {
+func wantCars(t *testing.T, store *carstore.Service, want ...carstore.Car) {
 	t.Helper()
 	got, err := store.Get(context.Background(), carstore.Query{})
 	if err != nil {
@@ -421,9 +443,6 @@ func wantCars(t *testing.T, store *carstore.Service, credit string, want ...cars
 	}
 	if got.Cars == nil || !slices.Equal(got.Cars, want) {
 		t.Errorf("cars = %#v\nwant   %v, not nil", got.Cars, want)
-	}
-	if got.Credit != credit {
-		t.Errorf("credit = %q, want %q", got.Credit, credit)
 	}
 }
 

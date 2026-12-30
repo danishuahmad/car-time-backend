@@ -17,13 +17,11 @@ import (
 	"github.com/danishuahmad/car-time-backend/internal/carstore"
 )
 
-const sampleCredit = "Made-up sample data, not real cars. No third-party licence applies."
-
-// newStore returns a store with exactly these cars and sampleCredit.
+// newStore returns a store with exactly these cars.
 func newStore(t *testing.T, list ...cars.Car) *carstore.Service {
 	t.Helper()
 	// The cars file has the same layout as a search result.
-	data, err := json.Marshal(cars.Result{Cars: list, Credit: sampleCredit})
+	data, err := json.Marshal(cars.Result{Cars: list})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,9 +51,6 @@ func TestSourceReturnsFirst50(t *testing.T) {
 	if !slices.Equal(result.Cars, want) {
 		t.Errorf("got %d cars: %v\nwant the first 50: %v", len(result.Cars), result.Cars, want)
 	}
-	if result.Credit != sampleCredit {
-		t.Errorf("credit = %q, want %q", result.Credit, sampleCredit)
-	}
 }
 
 func TestSourceStopsWhenCancelled(t *testing.T) {
@@ -74,7 +69,7 @@ func TestSearchShowsStoreChanges(t *testing.T) {
 		t.Helper()
 		rec := search(slog.DiscardHandler, source, waitLimit, "make=novumo")
 		checkResponse(t, rec, http.StatusOK)
-		want := `{"cars":` + list + `,"credit":"` + sampleCredit + `"}`
+		want := `{"cars":` + list + `}`
 		if got := strings.TrimSpace(rec.Body.String()); got != want {
 			t.Errorf("body = %s, want %s", got, want)
 		}

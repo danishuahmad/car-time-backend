@@ -21,17 +21,14 @@ type Query struct {
 // Result is what a source returns for a search.
 type Result struct {
 	Cars []Car `json:"cars"`
-	// Credit says where the data comes from and which licence applies.
-	Credit string `json:"credit"`
 }
 
 // Source finds cars.
 //
 // Search returns the first 50 distinct cars that match the query, sorted by
 // make, then model. Sorting compares lower-cased names by code point and
-// breaks ties by the original spelling. The credit is set even if no car
-// matches. Search must be safe for concurrent use and must stop when ctx is
-// cancelled.
+// breaks ties by the original spelling. Search must be safe for concurrent use
+// and must stop when ctx is cancelled.
 type Source interface {
 	Search(ctx context.Context, query Query) (Result, error)
 }

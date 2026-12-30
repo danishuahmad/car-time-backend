@@ -44,8 +44,6 @@ type Query struct {
 type Result struct {
 	// Cars is empty, not nil, if no car matches.
 	Cars []Car
-	// Credit says where the data comes from and which licence applies.
-	Credit string
 }
 
 // Service holds the cars. Create it with Open. It is safe for concurrent use.
@@ -54,7 +52,6 @@ type Result struct {
 // work. A change that returns an error has changed nothing.
 type Service struct {
 	storage storage
-	credit  string
 
 	changing sync.Mutex // held for a whole change, including the save
 	// cars is sorted. The slice it points to is never modified, only replaced,
@@ -64,14 +61,14 @@ type Service struct {
 
 // Get returns all cars that match the query, sorted by make, then model.
 // Sorting compares lower-cased names by code point and breaks ties by the
-// original spelling. The credit is set even if no car matches.
+// original spelling.
 func (s *Service) Get(ctx context.Context, query Query) (Result, error) {
 	wantMake := foldCase(strings.TrimSpace(query.Make))
 	wantModel := foldCase(strings.TrimSpace(query.Model))
 	if err := ctx.Err(); err != nil {
 		return Result{}, fmt.Errorf("get cars: %w", err)
 	}
-	result := Result{Cars: []Car{}, Credit: s.credit}
+	result := Result{Cars: []Car{}}
 	for _, car := range *s.cars.Load() {
 		if err := ctx.Err(); err != nil {
 			return Result{}, fmt.Errorf("get cars: %w", err)
@@ -165,7 +162,7 @@ func (s *Service) change(ctx context.Context, edit func([]Car) ([]Car, error)) e
 		return err
 	}
 	slices.SortFunc(cars, compareCars)
-	if err := s.storage.save(cars, s.credit); err != nil {
+	if err := s.storage.save(cars); err != nil {
 		// %v keeps the storage's own error types away from callers.
 		return fmt.Errorf("%w: %v", ErrStorage, err)
 	}
