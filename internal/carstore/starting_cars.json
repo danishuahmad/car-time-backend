@@ -23,6 +23,24 @@
     {"make": "Toyota", "model": "Yaris"},
     {"make": "Toyota", "model": "Corolla"},
     {"make": "Toyota", "model": "C-HR"},
-    {"make": "Toyota", "model": "RAV4"}
+    {"make": "Toyota", "model": "RAV4"},
+    {"make": "Audi", "model": "A1"},
+    {"make": "Audi", "model": "A3"},
+    {"make": "Audi", "model": "A4"},
+    {"make": "Audi", "model": "Q3"},
+    {"make": "Audi", "model": "Q5"},
+    {"make": "Honda", "model": "Civic"},
+    {"make": "Honda", "model": "Jazz"},
+    {"make": "Honda", "model": "CR-V"},
+    {"make": "Honda", "model": "HR-V"},
+    {"make": "Honda", "model": "ZR-V"},
+    {"make": "Nissan", "model": "Micra"},
+    {"make": "Nissan", "model": "Juke"},
+    {"make": "Nissan", "model": "Qashqai"},
+    {"make": "Nissan", "model": "X-Trail"},
+    {"make": "Nissan", "model": "Leaf"},
+    {"make": "BMW", "model": "2er"},
+    {"make": "BMW", "model": "X3"},
+    {"make": "BMW", "model": "i4"}
   ]
 }

@@ -7,7 +7,7 @@ new. It is not built yet, and its data source and database are undecided.
 Today the server has:
 
 - a health check, `GET /healthz`
-- a car search, `GET /cars/search`, which starts with 24 sample cars, some with
+- a car search, `GET /cars/search`, which starts with 42 sample cars, some with
   real names and some invented
 - a data handler service for other Go code, which stores the cars in a file
 - a page to read about the API and try it, `GET /docs`
@@ -66,13 +66,15 @@ The cars are stored in one JSON file, so changes survive a restart:
 }
 ```
 
-If the file does not exist, the server creates it on the first start with 24
+If the file does not exist, the server creates it on the first start with 42
 cars, from
 [internal/carstore/starting_cars.json](internal/carstore/starting_cars.json):
-15 with real names from Mercedes-Benz, BMW and Toyota, and nine invented ones.
-It never replaces an existing file with this starting data. To start again with
-it, stop the server and delete the file. Git ignores `cars.json` in the
-repository root.
+33 with real names from Mercedes-Benz, BMW, Toyota, Audi, Honda and Nissan, and
+nine invented ones. It never replaces an existing file with this starting data,
+and it does not migrate an existing file to newer starting cars. To start again
+with the current starting cars, stop the server and delete the file: the server
+then creates it again with the 42 cars, and this discards all saved changes.
+Git ignores `cars.json` in the repository root.
 
 The server does not start, logs an error with the path and exits with code 1
 if the file:

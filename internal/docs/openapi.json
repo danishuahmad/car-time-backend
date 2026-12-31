@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Car Time API",
-    "description": "Backend for a car website. The car search starts with 24 sample cars, some with real names and some invented.\n\nEvery endpoint also answers `HEAD` like `GET` but without a body, unknown paths return a plain-text `404`, and other methods return a plain-text `405` with an `Allow` header.",
+    "description": "Backend for a car website. The car search starts with 42 sample cars, some with real names and some invented.\n\nEvery endpoint also answers `HEAD` like `GET` but without a body, unknown paths return a plain-text `404`, and other methods return a plain-text `405` with an `Allow` header.",
     "version": "0.1.0"
   },
   "paths": {

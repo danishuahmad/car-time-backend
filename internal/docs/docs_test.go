@@ -404,7 +404,7 @@ func TestFileDescribesAPI(t *testing.T) {
 		t.Error("the file contains a server or an absolute URL, want no fixed host")
 	}
 	wantText(t, "general description", doc.Info.Description, "HEAD", "404", "405", "plain-text",
-		"24 sample cars, some with real names and some invented")
+		"42 sample cars, some with real names and some invented")
 
 	got := map[string][]string{} // statuses by path and method
 	for path, methods := range doc.Paths {

@@ -58,7 +58,12 @@ func TestProgramSearchesSampleCars(t *testing.T) {
 	}{
 		{"examplo", "samplon", "Examplo", []string{"Samplon", "Samplon Plus"}},
 		{"mercedes-benz", "", "Mercedes-Benz", []string{"A-Klasse", "C-Klasse", "E-Klasse", "GLC", "S-Klasse"}},
-		{"bmw", "", "BMW", []string{"1er", "3er", "5er", "X1", "X5"}},
+		{"bmw", "", "BMW", []string{"1er", "2er", "3er", "5er", "i4", "X1", "X3", "X5"}},
+		{"bmw", "x3", "BMW", []string{"X3"}},
+		{"bmw", "I4", "BMW", []string{"i4"}},
+		{"audi", "", "Audi", []string{"A1", "A3", "A4", "Q3", "Q5"}},
+		{"honda", "", "Honda", []string{"Civic", "CR-V", "HR-V", "Jazz", "ZR-V"}},
+		{"nissan", "", "Nissan", []string{"Juke", "Leaf", "Micra", "Qashqai", "X-Trail"}},
 		{"toyota", "", "Toyota", []string{"Aygo X", "C-HR", "Corolla", "RAV4", "Yaris"}},
 		{"toyota", "co", "Toyota", []string{"Corolla"}},
 		{"examplo", "", "Examplo", []string{"Prototypo", "Samplon", "Samplon Plus"}},
@@ -180,7 +185,7 @@ func TestProgramUsesCarsFile(t *testing.T) {
 	p := startIn(t, workDir, "PORT="+strconv.Itoa(port), "CARS_FILE="+path)
 	p.waitHealthy(t, port)
 	wantSearch(t, port, "novumo", "", `{"cars":[{"make":"Novumo","model":"Zweito"}]}`)
-	for _, startingMake := range []string{"examplo", "mercedes-benz", "bmw", "toyota"} {
+	for _, startingMake := range []string{"examplo", "mercedes-benz", "bmw", "toyota", "audi", "honda", "nissan"} {
 		wantSearch(t, port, startingMake, "", `{"cars":[]}`)
 	}
 	p.signal(t, syscall.SIGTERM)
